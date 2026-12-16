@@ -28,7 +28,7 @@
 
 | 검증 범위 | 확인한 결과 |
 |---|---|
-| PostgreSQL을 포함한 로컬 전체 pytest | 204개 통과, 실패·건너뜀 0개, 경고 11개 |
+| 발주 체험 도입 시점의 PostgreSQL 포함 로컬 pytest | 204개 통과, 실패·건너뜀 0개, 경고 11개 |
 | [체험 전용 테스트](tests/test_workshop.py) · 전체 테스트에 포함 | 4개 통과. 초기화, 수량·사유 검증, 중복 차단, 솔버 장애 시 보류, API 호출 격리 확인 |
 | 로컬 브라우저와 DB | 세 결정을 완료하고 초기화한 뒤 업무 피드백 0건, 발주 요청 0건, 검토 대기 4건 유지 |
 
@@ -79,7 +79,19 @@ flowchart LR
 
 **검증 방법** · Actions에서 StockPulse CI/CD → Run workflow → main을 선택하고 publish를 끈 채 실행한다. 두 작업이 성공하고 이미지 ID가 확인되면 **Release gate**가 통과한다. 실행 화면에서 14일간 제공하는 `quality-evidence`를 내려받아 `reports/`에 풀고 저장소 루트에서 `python -m ci.gate reports`로 결과를 다시 계산한다. 게이트 자체의 실패 사례는 `python -m pytest -q tests/test_ci_gate.py`로 확인한다.
 
-**이미지 게시** · main 수동 실행에서만 publish를 켤 수 있도록 게시 조건을 제한했다. 검증을 통과한 이미지를 다시 빌드하지 않고 ID를 대조한 뒤 `ghcr.io/gyull1box/scm-decision-engine:sha-<commit>`에 올린다. 패키지 쓰기 권한은 게시 작업에만 부여한다. 운영 서버 반영은 별도 절차이며 PR 병합까지 제한하려면 저장소 규칙에 **Release gate**를 필수 검사로 지정한다.
+## GHCR 이미지 게시와 롤백
+
+**어떤 버전이 실행 중인지 어떻게 확인할까?** [게시 워크플로](.github/workflows/quality.yml)는 품질 게이트를 통과한 Docker 아카이브의 이미지 ID를 확인하고 재빌드 없이 `ghcr.io/gyull1box/scm-decision-engine:sha-<commit>`에 게시한다. Compose는 레지스트리 다이제스트로 이미지를 고정한다. 게시 작업에만 패키지 쓰기 권한이 있다.
+
+| 단계 | 검증 기준 |
+|---|---|
+| 기준 버전 기동 | 별도 러너와 전용 Compose 프로젝트에서 GHCR 이미지를 pull한다. |
+| 후보로 교체 | 앱 컨테이너 6개의 이미지 ID와 후보 커밋, 전체 10개 서비스 상태를 확인한다. |
+| 기준 버전 복원 | GHCR 로그아웃 후 이전 이미지로 되돌린다. PostgreSQL 컨테이너와 권고·재학습 레코드의 해시를 전환 전후로 비교한다. |
+
+**재현 방법** · Actions에서 main 수동 실행 시 `publish`를 켜고 `previous_digest`에 직전 정상 버전의 다이제스트를 입력한다. 첫 게시처럼 비워 두면 게시까지만 수행한다. [실행 명령과 장애 대응](docs/releases.md) · [배포 코드](ci/release.py) · [롤백 검증 코드](ci/verify_release.py)
+
+교체 실패 시 이전 이미지를 자동으로 재기동하고 실패 상태를 반환한다. 이 검증은 격리된 데모의 앱 버전을 전환한다. 운영 서버, DB 스키마, MLflow 모델 별칭은 별도 관리한다.
 
 **장애 복구 검증 사례** · [첫 통합 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49715010060)에서 API 복구 후에도 PostgreSQL 컨테이너가 4초 시점에 `starting` 상태여서 Release gate가 게시 경로를 차단했다. 권고 4건과 재학습 작업 1건은 보존됐고 장애 전후 통합 테스트도 각각 3개씩 통과했다. API 응답과 Docker 검사 주기의 차이를 고려해 복구 후 최대 90초 동안 상태를 재확인한다. 제한 시간 내에 정상화되지 않으면 실패한다.
 
@@ -104,6 +116,7 @@ flowchart LR
 | 14 통합 기동 | [Docker Compose](docker-compose.yml), [검증 기록](docs/compose.md) | 6개 서비스 헬스체크, 모델 등록·승격, 장애 복구와 영속성 |
 | 15 CI/CD | [워크플로](.github/workflows/quality.yml), [게이트 테스트](tests/test_ci_gate.py) | SQL·예측·비용 회귀, 컨테이너 복구, 검증 이미지 게시 조건 |
 | 16 운영 모니터링 | [Grafana](ops/dashboards/scm.json), [알림](ops/rules.yml), [운영 가이드](docs/observability.md) | 지연·오류·워커·평가·드리프트·발주 지표, 장애 발생과 해제 |
+| 17 GHCR 배포 | [버전 전환과 복구](docs/releases.md), [실패 경로 테스트](tests/test_release.py) | 다이제스트 고정, 배포 전후 데이터 비교, 이전 이미지 복구 |
 
 데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. LangGraph가 급증을 분석하고 FastAPI가 검토 결정을 저장한다. 통합 데모는 합성 데이터를 사용하며 ERP 발주 요청을 Outbox까지만 기록한다.
 

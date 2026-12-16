@@ -17,9 +17,14 @@ if [[ "${1:-}" == monitor ]]; then
 fi
 case "${1:-up}" in
   up)
+    labels=()
+    if [[ -n "${GITHUB_SHA:-}" ]]; then
+      labels+=(--label "org.opencontainers.image.revision=$GITHUB_SHA"
+               --label "org.opencontainers.image.source=https://github.com/gyull1box/scm-decision-engine")
+    fi
     # Restrict the build context before crossing the Windows/WSL filesystem boundary.
     tar -cf - Dockerfile .dockerignore requirements-*.txt src sql dashboard .streamlit ci \
-      docs/replenishment-results.json tests | docker build -t "${STOCKPULSE_IMAGE:-stockpulse:local}" -
+      docs/replenishment-results.json tests | docker build "${labels[@]}" -t "${STOCKPULSE_IMAGE:-stockpulse:local}" -
     "${compose[@]}" up --no-build -d --wait --wait-timeout 600
     if [[ "${SCM_DEMO:-1}" == 1 ]]; then
       "${compose[@]}" exec -T api python -m pytest -q -p no:cacheprovider tests/compose_smoke.py

@@ -9,6 +9,10 @@ on:
         type: boolean
         required: true
         default: false
+      previous_digest:
+        description: Previous GHCR sha256 digest for the isolated rollback drill (empty for first publication)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -161,6 +165,8 @@ jobs:
     name: Publish tested image to GHCR
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     needs: [gate, containers]
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -171,14 +177,50 @@ jobs:
         with:
           name: tested-image
       - name: Verify image identity and publish commit tag
+        id: push
         env:
+          PREVIOUS: ${{ inputs.previous_digest }}
           EXPECTED: ${{ needs.containers.outputs.image_id }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          [[ -z "$PREVIOUS" || "$PREVIOUS" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker load -i stockpulse.tar.gz
           test "$(docker image inspect --format '{{.Id}}' "$EXPECTED")" = "$EXPECTED"
           target="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA"
           docker tag "$EXPECTED" "$target"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$target"
-          echo "Published $target" >> "$GITHUB_STEP_SUMMARY"
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$target" | tee push.log
+          digest=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' push.log | tail -1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Published `%s` at `%s`\n' "$target" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+  rollback-drill:
+    name: Pull, upgrade and roll back with Docker Compose
+    needs: publish
+    if: inputs.previous_digest != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Authenticate for pull only
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verify three healthy revisions and preserved data
+        env:
+          PREVIOUS: ${{ inputs.previous_digest }}
+          CANDIDATE: ${{ needs.publish.outputs.digest }}
+        run: python -m ci.verify_release
+      - name: Log out and stop the isolated stack
+        if: always()
+        run: |
+          docker logout ghcr.io
+          if [[ -f .local/stockpulse-release/demo.env ]]; then python -m ci.release down; fi

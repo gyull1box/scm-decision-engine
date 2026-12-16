@@ -1,7 +1,7 @@
 name: stockpulse
 x-app: &app
   image: ${STOCKPULSE_IMAGE:-stockpulse:local}
-  pull_policy: never
+  pull_policy: ${STOCKPULSE_PULL_POLICY:-never}
   restart: unless-stopped
   init: true
 x-db: &db
