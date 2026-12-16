@@ -48,7 +48,7 @@ jobs:
           mkdir -p evidence
           docker compose -f ha/compose.yml logs > evidence/host.log
           for f in node11.log node12.log node13.log stop.json poweroff.json; do
-            docker compose -f ha/compose.yml cp "lab:/tmp/$f" evidence/ || true
+            docker compose -f ha/compose.yml exec -T lab cat "/tmp/$f" > "evidence/$f" || true
           done
           for f in evidence/node*.log; do tail -24 "$f"; done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
