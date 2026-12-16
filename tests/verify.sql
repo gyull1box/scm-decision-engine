@@ -2,6 +2,8 @@
 \ir ../sql/01_schema.sql
 \ir ../sql/02_close.sql
 \ir ../sql/04_features.sql
+\ir ../sql/05_lightgbm.sql
 \ir quality.sql
 \ir seed.sql
 \ir edge.sql
+\ir lightgbm.sql

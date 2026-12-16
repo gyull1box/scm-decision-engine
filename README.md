@@ -7,6 +7,7 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 01 시스템 설계 | [아키텍처와 승인 시퀀스](docs/architecture.md) | 배치·근실시간 경계, 재처리, 권한, 비용 평가 조건 |
 | 02 데이터 모델 | [ERD와 결함 재현](docs/data-troubleshooting.md), [DDL](sql/01_schema.sql) | 오류 격리, 수량 보존, 미래 정보 배제 |
 | 02 마감·피처 | [정제 SQL](sql/02_close.sql), [피처 SQL](sql/04_features.sql), [GX](src/data_quality/check.py) | 회귀 테스트, 정상 마감 통과 및 누락 차단 |
+| 03 학습용 Feature Mart | [학습·추론 SQL](sql/05_lightgbm.sql), [실행법과 테스트 결과](docs/feature-mart.md) | 28일 다중 시점 입력, 미래 정보 누출 방지, 원천 수량 보존 |
 
 모델, 솔버, Agent, API, 대시보드, Compose는 후속 단계다. 이번 범위는 PostgreSQL만으로 핵심 예제를 재현할 수 있다.
 
@@ -21,7 +22,7 @@ createdb -U postgres stockpulse_test
 psql -X -U postgres -d stockpulse_test -f tests/verify.sql
 ```
 
-[테스트 진입점](tests/verify.sql)은 스키마와 함수를 설치한 다음 세 시나리오 파일을 실행한다. SQL 오류 또는 기대값 불일치 시 중단한다. 다시 실행할 때는 다른 빈 DB를 지정한다.
+[테스트 진입점](tests/verify.sql)은 스키마와 함수를 설치한 다음 네 시나리오 파일을 실행한다. SQL 오류 또는 기대값 불일치 시 중단한다. 다시 실행할 때는 다른 빈 DB를 지정한다.
 
 | 마감 시각 KST | 기대 결과 |
 |---|---|
@@ -57,6 +58,7 @@ $env:DATABASE_URL='postgresql://postgres@127.0.0.1:5432/stockpulse_test'
 \i sql/01_schema.sql
 \i sql/02_close.sql
 \i sql/04_features.sql
+\i sql/05_lightgbm.sql
 \copy raw.sales(day,store,item,sales) FROM 'train.csv' CSV HEADER
 \i sql/03_seed.sql
 BEGIN ISOLATION LEVEL REPEATABLE READ;
