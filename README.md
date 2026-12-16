@@ -101,20 +101,25 @@ flowchart LR
 
 ## 온프렘 자동 배포와 API 장애 검증
 
-**배포 중 API가 멈추면 어떤 버전이 남을까?** GitHub Actions의 일회성 Self-hosted Runner와 WSL Ubuntu의 Docker 호스트에서 후보 API를 실제로 중지했다. 배포 코드가 중지를 감지해 캐시된 기준 이미지로 자동 복구했다. 복구가 검증된 뒤 훈련 절차에서만 후보를 다시 배포했다.
+**[2026-12-16 전체 CI/CD 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055)에서 6개 작업이 모두 통과했다.** 커밋 `32e8cb3`을 빌드한 뒤 검증한 이미지를 재빌드 없이 GHCR에 게시하고, WSL Ubuntu의 일회성 Self-hosted Runner로 배포했다. 전체 실행은 15분 25초, 온프렘 작업은 4분 23초가 걸렸다.
 
-| 2026-12-16 실행 순서 | 실제 관측 결과 |
+| 단계 | 검증 결과 |
 |---|---|
-| GHCR 기준 이미지 `e3fa4a4` 기동 | 서비스 10/10 정상, 스모크 테스트 3/3 통과 |
-| 후보 `e385172` 기동 후 API 중지 | 후보 이미지와 `exited` 상태 확인, 배포 확정 중단 |
-| 자동 롤백 | `e3fa4a4` 복구, 서비스 10/10 정상, 스모크 테스트 3/3 통과 |
-| 장애 없이 재배포 | `e385172` 적용, 앱 이미지 ID 6개 일치, 서비스 10/10 정상, 스모크 테스트 3/3 통과 |
+| [데이터·모델](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055/job/153203811555) | SQL·GX 검사와 pytest 222개 통과. WMAPE 8.28%, Coverage 86.10%, OTD 96.43% |
+| [이미지 빌드](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055/job/153203811185)와 [Release gate](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055/job/153206321784) | 새 Compose 환경에서 기동·복구 테스트 후 두 병렬 작업의 성공과 이미지 ID 확인 |
+| [GHCR 게시](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055/job/153206388865) | 테스트한 아카이브의 이미지 ID 대조 후 커밋 태그로 게시. 다이제스트 `4c612ce2…88165ed0`을 다음 작업에 전달 |
+| [호스팅 러너](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055/job/153207185115) | 기준 버전 → 후보 → 기준 버전 전환. 세 단계 모두 서비스 10개 정상, 스모크 테스트 각 3개 통과 |
+| [온프렘 배포](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055/job/153209019386) | 후보 API 중지 감지 → 캐시된 기준 버전 자동 복구 → DB 보존 확인 → 정상 후보 재배포 |
 
-PostgreSQL 컨테이너 ID와 발주 권고 4건·재학습 작업 1건의 해시가 유지됐다. [온프렘 실행 전체](https://github.com/gyull1box/scm-decision-engine/actions/runs/49730346067/job/153194720467)는 11분 40초가 걸렸다. [배포 코드 CI](https://github.com/gyull1box/scm-decision-engine/actions/runs/49730186542)에서 pytest 222개와 데이터·Compose 품질 게이트가 통과했다.
+### 장애가 나면 어떤 버전이 남을까?
 
-**운영 방식** · main의 [게시 워크플로](.github/workflows/quality.yml)에서 온프렘 배포를 선택하면 호스팅 러너의 롤백 검증 후 [온프렘 작업](.github/workflows/onprem.yml)이 이어진다. 공개 저장소라서 호스트에서 배포할 다이제스트를 한 번 승인한다. 러너에는 Docker 소켓을 연결하지 않는다. 배포 중 검증 실패 시 자동 복구를 시도하고 작업은 실패로 남긴다.
+후보 API를 실제로 중지하자 배포 코드가 `exited` 상태를 감지하고 직전 정상 이미지 `e385172`를 복구했다. **API 중지 확인부터 복구 검증 완료까지 43.16초**가 걸렸다. [호스트 로그 발췌](docs/onprem-49733146055.txt)의 `15:28:20.353`부터 `15:29:03.513`까지 측정한 한 차례의 결과이며, 서비스 10개와 앱 이미지 ID 6개 확인, 스모크 테스트 3개 실행을 포함한다.
 
-이번 실증에서는 기존 품질 게이트를 통과한 GHCR 이미지 두 개로 온프렘 작업을 직접 실행했다. 합성 데이터 전용 환경이며, 배포 종료 후의 장애와 DB 마이그레이션은 자동 롤백 범위에 포함되지 않는다. [러너 등록과 장애 재현 가이드](docs/onprem.md) · [호스트 코드](ci/onprem.py)
+훈련에서는 복구 검증 후 후보를 다시 배포했다. 최종 API의 OCI revision은 `32e8cb3`과 일치했고, 배포 전후 PostgreSQL 컨테이너 ID와 발주 권고 4건·재학습 작업 1건의 해시가 유지됐다. [기존 두 이미지로 진행한 별도 훈련](https://github.com/gyull1box/scm-decision-engine/actions/runs/49730346067)과 달리 이번에는 새 이미지의 빌드부터 온프렘 재배포까지 하나의 실행으로 연결했다.
+
+**실행 조건** · 공개 저장소이므로 호스트에서 다이제스트를 한 번 승인한다. 러너에 Docker 소켓을 연결하지 않는다. 합성 데이터 전용 환경에서 `onprem_drill`을 켰을 때만 API를 중지한다. 일반 배포는 자동 복구가 성공해도 실패를 반환하고 후보를 재시도하지 않는다. 배포 종료 후의 장애와 DB 마이그레이션은 자동 롤백 범위에 포함되지 않는다.
+
+[러너 등록과 장애 재현 가이드](docs/onprem.md) · [게시 워크플로](.github/workflows/quality.yml) · [온프렘 작업](.github/workflows/onprem.yml) · [호스트 코드](ci/onprem.py)
 
 ## 단계별 구현과 재현 자료
 

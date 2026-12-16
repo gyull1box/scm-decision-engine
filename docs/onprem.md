@@ -13,15 +13,36 @@
 
 1. GitHub Actions의 **StockPulse CI/CD**에서 main을 선택하고 `publish`와 `onprem`을 켠다. `previous_digest`에는 검증된 이전 이미지를 지정한다. 세 입력 중 하나라도 빠지면 온프렘 작업은 실행되지 않는다.
 2. Release gate 통과 후 게시 요약의 다이제스트를 확인한다. 신뢰하는 호스트의 저장소 루트에서 `bash ci/start-runner.sh "$candidate"`를 실행한다. `candidate`는 해당 다이제스트다. 호스팅 러너의 롤백 검증이 완료될 무렵 또는 온프렘 작업이 대기 중일 때 등록한다. 등록 후 요청 대기 한도는 약 12분이다.
-3. 호스팅 러너의 롤백 검증을 통과하면 같은 다이제스트가 자동 전달된다. 이후 pull, 교체, 헬스체크, 스모크 테스트와 실패 시 복구는 자동이다. 이 경로에서는 장애를 주입하지 않는다. 호스트의 버전 승인은 배포마다 한 번 필요하다.
+3. 호스팅 러너의 롤백 검증을 통과하면 같은 다이제스트가 자동 전달된다. 이후 pull, 교체, 헬스체크, 스모크 테스트와 실패 시 복구는 자동이다. 기본값에서는 장애를 주입하지 않는다. 호스트의 버전 승인은 배포마다 한 번 필요하다.
+
+### 신규 빌드부터 온프렘 장애 훈련까지 한 번에 실행
+
+합성 데이터 전용 호스트에서만 사용한다. 실행 중 API가 중지된다. 배포 기록과 실행 중인 API 이미지가 같은지 먼저 확인한다. 발주 권고 4건과 재학습 작업 1건을 가진 데모가 필요하다.
+
+```bash
+python3 -m ci.release status
+baseline=$(python3 -c 'import json; print(json.load(open(".local/stockpulse-release/state.json"))["current"])')
+gh workflow run quality.yml -R gyull1box/scm-decision-engine --ref main \
+  -f publish=true -f previous_digest="$baseline" -f onprem=true -f onprem_drill=true
+```
+
+위 실행의 게시 작업이 성공한 뒤 게시 요약에서 새 다이제스트를 확인한다. 호스팅 러너 검증이 끝날 때 같은 터미널에서 다음 명령을 실행한다. 별도 온프렘 워크플로를 시작할 필요가 없다.
+
+```bash
+read -rp "Published digest: " candidate
+bash ci/start-runner.sh "$candidate" "$baseline"
+python3 -m ci.release status
+```
+
+훈련 요청에는 호스트가 승인한 기준 버전과 후보 버전이 모두 일치해야 한다. 예상된 API 중지, 자동 복구, DB 보존, 정상 재배포를 모두 확인해야 성공한다. 일반 배포는 복구 후에도 처음 발생한 실패를 반환한다.
 
 ## 이미 게시한 두 이미지로 API 장애 재현
 
 호스트의 검토된 저장소 루트에서 실행한다. 기존 배포 기록이 없거나 현재 버전이 지정한 기준 버전일 때만 훈련한다. 정상 완료 후 후보가 남으므로 반복하려면 먼저 현재 상태와 직전 버전을 확인하고 [롤백 절차](releases.md)를 따른다.
 
 ```bash
-baseline=sha256:83ac9c31b4a15cf87ea3524da881ffbff329f1449b1e9c7a2337685c31fe2e5a
-candidate=sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657
+baseline=sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657
+candidate=sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0
 gh workflow run onprem.yml -R gyull1box/scm-decision-engine --ref main \
   -f candidate="$candidate" -f baseline="$baseline"
 bash ci/start-runner.sh "$candidate" "$baseline"

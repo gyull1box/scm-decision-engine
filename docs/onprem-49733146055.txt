@@ -1,0 +1,15 @@
+15:25:55.923 Activating ghcr.io/gyull1box/scm-decision-engine@sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657 image=sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657
+15:26:17.156 3 passed in 1.08s
+15:26:17.898 Verified sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657 services=10 app_images=6
+15:27:32.549 Activating ghcr.io/gyull1box/scm-decision-engine@sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0 image=sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0
+15:28:19.422  Container stockpulse-release-api-1  Stopping
+15:28:20.353  Container stockpulse-release-api-1  Stopped
+15:28:20.474 Switch failed. Restoring sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657 from local cache
+15:28:20.516 Activating ghcr.io/gyull1box/scm-decision-engine@sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657 image=sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657
+15:29:02.772 3 passed in 1.73s
+15:29:03.513 Verified sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657 services=10 app_images=6
+15:29:05.688 Activating ghcr.io/gyull1box/scm-decision-engine@sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0 image=sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0
+15:30:01.142 3 passed in 2.13s
+15:30:01.996 Verified sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0 services=10 app_images=6
+15:30:02.386 Candidate API exited. Automatic rollback healthy (10/10, smoke 3/3). PostgreSQL ID and hashes unchanged (4 proposals, 1 training job).
+15:30:02.387 SUCCESS
