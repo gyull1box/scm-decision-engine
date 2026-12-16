@@ -101,6 +101,30 @@ flowchart LR
 
 [후속 모니터링 테스트](https://github.com/gyull1box/scm-decision-engine/actions/runs/49735598410/attempts/1)에서는 DB와 드리프트 워커를 함께 재시작할 때 Compose가 API를 `unhealthy`로 판정했다. 약 3.2초 후 정상 상태가 확인됐다. [장애 테스트](tests/monitor_outage.sh)는 이제 DB를 먼저 시작하고 최대 90초 안에 Docker의 API 상태가 `healthy`이고 준비 상태 응답이 HTTP 200일 때만 워커를 시작한다.
 
+## Nginx Blue-Green 전환과 무중단 검증
+
+**Green API를 실제로 중지한 뒤 Blue로 자동 복구하고 다시 Green으로 전환했다.** [전체 CI/CD 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49738615377)에서 pytest 228개와 품질 게이트, GHCR 게시, 호스팅 러너 검증, [온프렘 배포](https://github.com/gyull1box/scm-decision-engine/actions/runs/49738615377/job/153226367339)가 모두 통과했다. 기준 이미지는 `32e8cb3`, 신규 이미지는 `10005e9`다.
+
+| 2026-12-16 WSL 실측 · 약 20.73초 | 요청 | 실패 | Nginx 재시도 | 최대 성공 응답 간격 |
+|---|---:|---:|---:|---:|
+| 인증된 발주 정책 조회 `GET /dashboard/policies` | 208 | 0 | 4 | 104.2ms |
+| Streamlit 첫 화면 `GET /` | 208 | 0 | 0 | 101.5ms |
+
+**관측된 읽기 요청 중단 시간은 0초였다.** 두 경로를 각각 100ms 간격으로 호출해 HTTP 200과 응답 본문을 검사했다. 최대 요청 시작 간격은 API 100.5ms, UI 100.3ms였다. 샘플 사이의 짧은 중단은 측정할 수 없다. 최대 성공 응답 간격에는 요청을 보내지 않고 기다린 시간도 포함된다.
+
+| 첫 요청 이후 | 실제 응답 경로 |
+|---|---|
+| 1.508초 | Nginx가 Green으로 보낸 첫 API 응답 확인 |
+| 2.708초 | Green 장애 시 Blue로 재시도한 첫 성공 응답 확인. 이후 설정 복원 전까지 총 4건을 재시도하고 6건은 Blue로 바로 전달 |
+| 3.709초 | 설정과 실제 응답 서버 모두 Blue로 복원. 첫 대체 응답부터 약 1초 소요 |
+| 13.527초 | 복구와 DB 보존 확인 후 다시 기동한 Green에서 API 응답 확인 |
+
+[416건의 요청 기록](docs/bluegreen-49738615377.tsv)에서 `route`는 Nginx의 주 슬롯, `attempts`는 실제 요청을 보낸 순서다. 컨테이너 주소는 슬롯 이름으로 변환했다. PostgreSQL 컨테이너와 발주 권고 4건·재학습 작업 1건의 해시는 유지됐다.
+
+**적용 범위** · Nginx가 기존 연결을 유지하며 설정을 다시 읽는다. FastAPI와 Streamlit만 교체하고 DB와 워커는 공유한다. 발주 승인 등 쓰기 요청은 중복 처리를 피하려고 프록시 재시도를 끈다. 쓰기 가용성과 기존 WebSocket 세션 연속성은 이번 측정에서 제외했다. 단일 호스트 데모이며 배포 검사 종료 후에는 Nginx의 읽기 요청 대체 경로가 남는다.
+
+[Streamlit](http://127.0.0.1:52850) · [API](http://127.0.0.1:52800/docs) · [재현 및 수동 복구](docs/bluegreen.md) · [Nginx 설정](ci/edge.conf.template) · [배포 코드](ci/bluegreen.py)
+
 ## 온프렘 자동 배포와 API 장애 검증
 
 **[2026-12-16 전체 CI/CD 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055)에서 6개 작업이 모두 통과했다.** 커밋 `32e8cb3`을 빌드한 뒤 검증한 이미지를 재빌드 없이 GHCR에 게시하고, WSL Ubuntu의 일회성 Self-hosted Runner로 배포했다. 전체 실행은 15분 25초, 온프렘 작업은 4분 23초가 걸렸다.
