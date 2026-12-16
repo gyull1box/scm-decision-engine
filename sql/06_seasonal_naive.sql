@@ -2,6 +2,9 @@
 WITH inputs AS (
   SELECT f.origin_at, f.site, f.sku, f.anchor_day, f.anchor_run_id, f.horizon,
          f.target_day, f.history_status, f.same_dow_mean, f.mean_7, f.mean_28,
+         f.target_dow, f.target_month, f.weekend, f.promo_discount,
+         f.lag_1, f.lag_7, f.lag_28, f.std_28,
+         f.valid_7, f.valid_28, f.censored_28, f.missing_28,
          f.target_day - 7 * ((f.horizon + 6) / 7) AS seasonal_day
   FROM mart.lightgbm_rows(%(origin)s) f
 )
