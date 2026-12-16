@@ -13,8 +13,9 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 06 실험 추적과 레지스트리 | [MLflow 연동](src/forecasting/tracking.py), [등록·재시도·조회 방법](docs/mlflow.md) | 실행별 지표, 버전 재로딩, 장애 복구 |
 | 07 예측 구간 보정 | [Conformal 모델](src/forecasting/conformal.py), [시점 분할과 MLflow 실험 결과](docs/conformal.md) | 동일 행의 포함률, 구간 폭, Pinball Loss 비교 |
 | 08 안전재고와 발주량 | [OR-Tools 최적화](src/optimization/replenish.py), [정책 시뮬레이션과 결과](docs/replenishment.md) | 81개 리드타임 경로의 OTD, 회전율, 비용 |
+| 09 발주 검토 API | [FastAPI](src/api/main.py), [승인 계약과 실행 예제](docs/approval-api.md) | 권고 버전, 승인·수정·반려, 동시 요청과 롤백 |
 
-데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 예측과 발주 최적화 검증은 Python과 pytest를 사용한다. Agent, API, 대시보드, Compose는 후속 단계다.
+데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 예측과 발주 최적화 검증은 Python과 pytest를 사용한다. FastAPI가 검토 결정을 저장한다. Agent, ERP 송신 워커, 대시보드, Compose는 후속 단계다.
 
 ## 1. 원본 없이 회귀 테스트 실행
 

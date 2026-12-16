@@ -2,4 +2,5 @@ pytest==8.4.2
 psycopg[binary]==3.3.10
 -r requirements-forecast.txt
 -r requirements-tracking.txt
--r requirements-optimization.txt
+-r requirements-api.txt
+httpx==0.28.1

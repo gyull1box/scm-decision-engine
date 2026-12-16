@@ -33,7 +33,7 @@ jobs:
         run: |
           export PIPELINE_TEST_URL="${DATABASE_URL%/*}/stockpulse_pipeline"
           psql -X "$PIPELINE_TEST_URL" -f tests/quantile_history.sql
-          CQR_TEST_URL="$PIPELINE_TEST_URL" python -m pytest -q tests
+          API_TEST_URL="$DATABASE_URL" CQR_TEST_URL="$PIPELINE_TEST_URL" python -m pytest -q tests
           DATABASE_URL="$PIPELINE_TEST_URL" python -m src.forecasting.calibrate --start 2024-01-29T06:10+09:00 --calibration 2024-08-01T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00 --out .local/cqr
           python -m src.optimization.simulate --audit .local/cqr/audit.jsonl --out .local/replenishment
           DATABASE_URL="$PIPELINE_TEST_URL" python -m src.forecasting.compare --start 2024-01-29T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00 --out .local/annual --track
