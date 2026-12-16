@@ -24,6 +24,18 @@ trap cleanup EXIT
 bash stockpulse.sh
 bash stockpulse.sh exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
 bash stockpulse.sh exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+if [[ "${CHECK_WORKSHOP:-0}" == 1 ]]; then
+  decision_counts() {
+    bash stockpulse.sh exec -T postgres psql -U pulse -Atc \
+      "SELECT (SELECT count(*) FROM ops.feedback), (SELECT count(*) FROM ops.outbox),
+              (SELECT count(*) FROM ops.proposal_history WHERE state='PENDING')"
+  }
+  before=$(decision_counts)
+  python ci/workshop.py
+  after=$(decision_counts)
+  echo "Practice feedback|outbox|pending: $before -> $after"
+  [[ "$before" == "0|0|4" && "$before" == "$after" ]]
+fi
 if [[ "${CHECK_GRAFANA:-0}" == 1 ]]; then python ci/grafana.py baseline; fi
 bash tests/monitor_outage.sh
 if [[ "${CHECK_GRAFANA:-0}" == 1 ]]; then python ci/grafana.py recovered; fi

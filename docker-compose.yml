@@ -69,6 +69,7 @@ services:
     <<: *app
     environment:
       SCM_API_URL: http://api:8000
+      SCM_PRACTICE: "${SCM_DEMO:-1}"
       SCM_DASHBOARD_TOKEN: ${PULSE_BUYER:?run stockpulse.sh}
     command: [python, -m, streamlit, run, dashboard/app.py, --server.address=0.0.0.0, --server.headless=true]
     ports: ["127.0.0.1:${UI_PORT:-58501}:8501"]

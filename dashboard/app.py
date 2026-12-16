@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard.client import ApiError, decision_args, error_text, request
+from dashboard.guide import CHART, HELP, TERMS, steps
 
 st.set_page_config(page_title="StockPulse · 발주 의사결정", page_icon="📈", layout="wide")
 BASE = os.getenv("SCM_API_URL", "http://127.0.0.1:8000")
@@ -23,7 +24,18 @@ header[data-testid="stHeader"] {display:none}
 .brand {font:800 24px Arial;letter-spacing:-.9px;display:flex;align-items:center;gap:10px}
 .brand small {font:500 14px sans-serif;letter-spacing:0;color:#52687a;border-left:1px solid #c7d3db;padding-left:14px}
 .metric {padding:15px 18px;border-radius:13px;background:white;border:1px solid #dce5e9}
-.metric span,.metric small {color:#587083;display:block;font-size:13px}
+.metric summary,.metric small {color:#486177;display:block;font-size:13px}
+.metric summary {cursor:pointer;list-style:none}
+.metric summary::after {content:"ⓘ";float:right;font-size:15px;color:#087969}
+.metric details[open] summary {color:#087969;font-weight:700}
+.metric details p {font-size:13px;line-height:1.55;margin:7px 0;color:#41576a}
+.steps {display:grid;grid-template-columns:repeat(3,1fr);background:#e8f5f1;border:1px solid #c8e8de;border-radius:14px;padding:14px 16px;gap:14px}
+.steps div {display:flex;align-items:center;gap:12px}
+.steps b {color:#087969;font:700 14px Arial;background:white;border-radius:50%;padding:10px}
+.steps strong,.steps small {display:block}
+.steps strong {font-size:15px;color:#134e45}
+.steps small {font-size:13px;color:#42645f}
+@media(max-width:760px){.steps {grid-template-columns:1fr;gap:7px;padding:10px 14px}.steps b{padding:6px}.steps small,.steps strong{display:inline}.steps strong{margin-right:9px}}
 .metric b {display:block;font-size:27px;line-height:1.6;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
 .notice {border:1px solid #f6d4ab;background:#fff7ec;color:#8c480b;padding:12px 16px;border-radius:10px;font-size:14px}
 .status {color:#087969;font-size:14px;font-weight:600}
@@ -39,7 +51,8 @@ stroke-width="2.5"/></svg>StockPulse <small>SCM 발주 의사결정</small></div
 def cards(items):
     for col, (label, value, note) in zip(st.columns(len(items)), items):
         with col:
-            st.html(f'<div class="metric"><span>{escape(label)}</span><b>{escape(str(value))}</b>'
+            st.html(f'<div class="metric"><details><summary>{escape(label)}</summary>'
+                    f'<p>{escape(TERMS[label])}</p></details><b>{escape(str(value))}</b>'
                     f'<small>{escape(note)}</small></div>')
 
 
@@ -72,7 +85,7 @@ def chart(data):
 def review(p, user, offline):
     inputs = p["report"].get("inputs", {})
     rules = inputs.get("rules")
-    st.subheader("발주 결정")
+    st.subheader("발주 결정", help=HELP["발주 검토"])
     st.caption(f"권고 #{p['id']} · v{p['version']} · {LABEL[p['state']]}")
     if p["state"] != "PENDING":
         if p["action"]:
@@ -119,7 +132,7 @@ def policies():
         st.warning(error_text(exc.status))
         return
     p = result["policies"]
-    st.subheader("발주 정책별 운영 KPI")
+    st.subheader("발주 정책별 운영 KPI", help=HELP["정책 비교"])
     st.caption(f"합성 수요 28일 · 리드타임 {result['paths']}개 경로 평균 · 선택한 품목의 실시간 실적과 별개입니다.")
     selection = st.radio("정책", ["정기 발주", "보정 전", "보정 후"], horizontal=True, index=2)
     keys = {"정기 발주": "periodic", "보정 전": "before", "보정 후": "after"}
@@ -151,7 +164,7 @@ def audit(stats):
     except ApiError as exc:
         st.error(error_text(exc.status))
         return
-    st.subheader("권고 및 결정 이력")
+    st.subheader("권고 및 결정 이력", help=HELP["결정 이력"])
     cards([("검토 대기", stats["pending"], "전체 권고 기준"),
            ("승인", stats["decided"] - stats["edited"] - stats["rejected"], "원안 확정"),
            ("수정 확정", stats["edited"], "수량 변경"),
@@ -198,11 +211,19 @@ def report(context, p):
         st.warning(error_text(exc.status))
 
 
+mode, notice = st.columns([1, 2.4], vertical_alignment="center")
+practice = mode.toggle("발주 체험 모드", value=os.getenv("SCM_PRACTICE") == "1", key="practice")
+if practice:
+    notice.caption("연습용 합성 데이터 · 이 탭에서만 기록되며 실제 발주와 재학습에는 반영되지 않습니다.")
+    from dashboard.workshop import workshop
+    workshop(cards, chart)
+    st.stop()
+notice.caption("업무 모드 · 결정이 서버에 저장됩니다. 연습하려면 발주 체험 모드를 켜세요.")
 token = os.getenv("SCM_DASHBOARD_TOKEN") or st.text_input("접근 토큰", type="password", key="token")
 identity = hashlib.sha256(token.encode()).hexdigest()
 if st.session_state.get("identity") != identity:
     for k in list(st.session_state):
-        if k != "token":
+        if k not in ("token", "practice", "practice_log", "practice_round"):
             del st.session_state[k]
     st.session_state.identity = identity
 if not token:
@@ -217,6 +238,13 @@ nav, refresh = st.columns([5,1])
 page = nav.segmented_control("메뉴", ["발주 검토","급증 알림","드리프트","코파일럿","정책 비교","결정 이력"],
                              default="발주 검토", label_visibility="collapsed") or "발주 검토"
 refresh.button("새로고침", icon=":material/refresh:", width="stretch")
+if page == "발주 검토":
+    steps(False)
+with st.expander("처음 사용하시나요?  ·  화면별 읽는 법과 지표 설명"):
+    st.write("연습은 상단의 발주 체험 모드를 켜고 시작하세요. 지표 카드의 제목을 누르면 설명이 펼쳐집니다.")
+    for title, explanation in HELP.items():
+        st.markdown(f"**{title}**　{explanation}")
+    st.write(CHART)
 selected = st.session_state.get("selected")
 offline = False
 try:
@@ -235,7 +263,7 @@ stats = data["stats"]
 user = data["user"]
 drift = data.get("drift", [])
 if page == "드리프트":
-    st.subheader("모델 모니터링 · 최근 알림 30건")
+    st.subheader("모델 모니터링 · 최근 알림 30건", help=HELP[page])
     st.caption("같은 거점·SKU의 이전 28일과 최근 28일 비교 · 다음 날 P50 예측 기준")
     if not drift:
         st.info("기록된 드리프트 또는 판정 보류 알림이 없습니다.")
@@ -272,7 +300,7 @@ if page == "결정 이력":
     audit(stats)
     st.stop()
 if page == "급증 알림":
-    st.subheader("최근 수요 급증")
+    st.subheader("최근 수요 급증", help=HELP[page])
     st.caption("최근 30건 · 마감 당시 같은 요일 중앙값 기준")
     if not data["alerts"]:
         st.info("급증 알림이 없습니다.")
@@ -298,6 +326,7 @@ if choice != p["id"]:
 right.caption(f"{user['actor']}　·　{stats['fetched_at'][:19].replace('T',' ')} 조회　·　검토 대기 {stats['pending']}건")
 context = data["context"]
 if page == "코파일럿":
+    st.caption(HELP[page])
     for row in drift:
         e = row["evidence"]
         if row["run_id"] == p["run_id"] and e["model"] == p["model_uri"] and e.get("report"):
@@ -319,7 +348,7 @@ if p["report"].get("fallback"):
     st.warning("대체 예측을 사용한 권고입니다.")
 main, side = st.columns([2.1,1])
 with main, st.container(border=True):
-    st.subheader("수요 추이와 예측 구간")
+    st.subheader("수요 추이와 예측 구간", help=CHART)
     st.caption(f"실적 14일 · 예측 11일　 /　{p['model_uri']}")
     chart(data)
 with side, st.container(border=True):
