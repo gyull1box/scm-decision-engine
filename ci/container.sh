@@ -24,11 +24,21 @@ bash stockpulse.sh
 bash tests/compose_outage.sh
 bash stockpulse.sh test
 image_id=$(docker image inspect --format '{{.Id}}' "$STOCKPULSE_IMAGE")
+# Readiness may recover before Docker's next scheduled health probe.
+deadline=$((SECONDS + 90))
 for service in postgres api dashboard mlflow drift retrain; do
   container=$(bash stockpulse.sh ps -q "$service")
-  [[ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]]
+  while true; do
+    health=$(docker inspect --format '{{.State.Health.Status}}' "$container")
+    echo "$service health=$health"
+    [[ "$health" == healthy ]] && break
+    (( SECONDS < deadline )) || exit 1
+    sleep 2
+  done
   if [[ "$service" != postgres ]]; then
-    [[ "$(docker inspect --format '{{.Image}}' "$container")" == "$image_id" ]]
+    actual=$(docker inspect --format '{{.Image}}' "$container")
+    echo "$service image=$actual expected=$image_id"
+    [[ "$actual" == "$image_id" ]]
   fi
 done
 echo "image_id=$image_id" | tee -a "${GITHUB_OUTPUT:-/dev/null}"

@@ -49,6 +49,8 @@ flowchart LR
 
 **이미지 게시** · main 수동 실행에서만 publish를 켤 수 있도록 게시 조건을 제한했다. 검증을 통과한 이미지를 다시 빌드하지 않고 ID를 대조한 뒤 `ghcr.io/gyull1box/scm-decision-engine:sha-<commit>`에 올린다. 패키지 쓰기 권한은 게시 작업에만 부여한다. 운영 서버 반영은 별도 절차이며 PR 병합까지 제한하려면 저장소 규칙에 **Release gate**를 필수 검사로 지정한다.
 
+**장애 복구 검증 사례** · [첫 통합 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49715010060)에서 API 복구 후에도 PostgreSQL 컨테이너가 4초 시점에 `starting` 상태여서 Release gate가 게시 경로를 차단했다. 권고 4건과 재학습 작업 1건은 보존됐고 장애 전후 통합 테스트도 각각 3개씩 통과했다. API 응답과 Docker 검사 주기의 차이를 고려해 복구 후 최대 90초 동안 상태를 재확인한다. 제한 시간 내에 정상화되지 않으면 실패한다.
+
 ## 단계별 구현과 재현 자료
 
 | 단계 | 산출물 | 검증 기준 |
