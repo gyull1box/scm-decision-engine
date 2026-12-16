@@ -1,0 +1,38 @@
+{
+  "stats": {
+    "write": {
+      "attempts": 160,
+      "failures": 75,
+      "recovery_s": 18.969,
+      "max_gap_s": 19.001
+    },
+    "vip": {
+      "attempts": 160,
+      "failures": 93,
+      "recovery_s": 23.303,
+      "max_gap_s": 23.503
+    }
+  },
+  "acknowledged": 85,
+  "lost": 0,
+  "unknown_committed": 0,
+  "before": {
+    "primary": "pg1",
+    "replicas": {
+      "pg3": "sync",
+      "pg2": "async"
+    }
+  },
+  "after": {
+    "primary": "pg3",
+    "replicas": {
+      "pg2": "sync",
+      "pg1": "async"
+    }
+  },
+  "hashes": {
+    "proposal": "d0c20eff769aeaa344dcf32ade035600",
+    "feedback": "6ad9a53311c8b832255158a120684b76",
+    "outbox": "fdca21894af47634a8f6baad73a0647c"
+  }
+}

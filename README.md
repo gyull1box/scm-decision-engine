@@ -146,6 +146,21 @@ WSL에서 독립 커널을 가진 QEMU 게스트 3대를 실행했다. 프록시
 
 [VIP 경유 API](http://127.0.0.1:53800/health/ready) · [Streamlit](http://127.0.0.1:53850) · [구성·측정 방법과 재현 명령](docs/ha.md) · [장애 주입 워크플로](.github/workflows/ha.yml)
 
+## PostgreSQL Primary 장애와 발주 데이터 보존
+
+**[GitHub Actions 장애 실험](https://github.com/gyull1box/scm-decision-engine/actions/runs/49747412745)에서 pg1을 강제 종료하자 동기 대기 노드 pg3가 자동 승격됐다.** Patroni와 etcd 3대가 리더를 관리하고 HAProxy가 쓰기 연결을 새 Primary로 전달했다. 복귀 후 pg2는 동기, pg1은 비동기 복제본으로 참여했다.
+
+| 2026-12-16 측정 경로 | 실패 / 시도 | 첫 성공까지 | 최대 성공 응답 간격 |
+|---|---:|---:|---:|
+| HAProxy → PostgreSQL 검증용 쓰기 | 75 / 160 | 18.969초 | 19.001초 |
+| Keepalived VIP → Nginx → Blue-Green API → HAProxy → 승인 이력 조회 | 93 / 160 | 23.303초 | 23.503초 |
+
+Primary 컨테이너 종료 시각부터 각 경로에서 새 요청이 처음 성공할 때까지 측정했다. 요청 간격은 250ms다. 장애 전 성공한 13건을 포함해 **성공 응답을 받은 쓰기 85건 중 유실은 0건**이었다. 응답 실패 후 실제 커밋된 건도 없었다. 동일한 승인을 재전송한 뒤 권고·승인·발주 이벤트가 각각 1건임을 확인했고, 재합류한 세 노드의 업무 데이터와 쓰기 원장도 일치했다.
+
+단일 러너의 격리된 합성 환경에서 한 번 측정한 결과다. 기존 데모 DB는 유지했다. 단일 HAProxy 장애와 물리 서버 장애는 검증 범위에서 제외했다.
+
+[아키텍처와 재현 가이드](docs/dbha.md) · [측정값 320건](docs/dbha-traffic.tsv) · [검증 결과와 해시](docs/dbha-result.json) · [최신 DB 테스트](https://github.com/gyull1box/scm-decision-engine/actions/workflows/dbha.yml)
+
 ## 온프렘 자동 배포와 API 장애 검증
 
 **[2026-12-16 전체 CI/CD 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055)에서 6개 작업이 모두 통과했다.** 커밋 `32e8cb3`을 빌드한 뒤 검증한 이미지를 재빌드 없이 GHCR에 게시하고, WSL Ubuntu의 일회성 Self-hosted Runner로 배포했다. 전체 실행은 15분 25초, 온프렘 작업은 4분 23초가 걸렸다.
