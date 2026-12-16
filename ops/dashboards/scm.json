@@ -616,7 +616,9 @@
             "drawStyle": "line",
             "showPoints": "never",
             "axisSoftMin": 0
-          }
+          },
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },
@@ -1496,7 +1498,7 @@
         {
           "refId": "A",
           "expr": "ALERTS{alertstate=\"firing\"}",
-          "legendFormat": "{{alertname}} · {{job}} {{signal}}",
+          "legendFormat": "{{guide}}  {{job}}",
           "instant": true,
           "range": false,
           "datasource": {
@@ -1509,7 +1511,7 @@
         "defaults": {
           "unit": "short",
           "decimals": 0,
-          "noValue": "—",
+          "noValue": "발생 중인 알림 없음",
           "color": {
             "mode": "fixed",
             "fixedColor": "orange"
@@ -1541,11 +1543,11 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "name",
         "orientation": "horizontal",
         "justifyMode": "center"
       },
-      "description": "알림 단위로 1이 표시됩니다. TargetDown은 수집 실패, DatabaseUnavailable은 DB 조회 장애, DriftDetected는 최근 변화 신호입니다. Alertmanager에서 상세 원인을 확인하세요."
+      "description": "알림별로 영향받는 서비스를 표시합니다. 드리프트는 최근 24시간 변화 신호입니다. Alertmanager에서 상세 원인을 확인하세요."
     },
     {
       "id": 18,

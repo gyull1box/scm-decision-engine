@@ -23,6 +23,12 @@
 
 ## 재현과 검증
 
+[GitHub Actions 장애 훈련 기록](https://github.com/gyull1box/scm-decision-engine/actions/runs/49719120501)에서 pytest 200개와 기동·복구 직후 통합 테스트 각 3개를 통과했다. 정상·장애·복구 시점마다 Grafana의 쿼리 18개를 검사했다. 데모 재학습의 WMAPE는 기존 21.26%, 후보 19.22%였으며 구간 포함률은 54.86%와 74.51%였다. 이 평가는 README의 별도 784행 백테스트와 평가 표본이 다르다.
+
+**장애 화면 읽기** · 아래는 첫 훈련 화면이다. API가 살아 있어도 DB 조회와 드리프트 워커는 DOWN이다. 권고와 평가 수치는 사라지고 파일 기반 모의 발주 결과는 남는다. 이때 모의 수치로 발주를 확정하지 않는다. 수신기에서 DatabaseUnavailable과 TargetDown이 모두 발생한 뒤 해제됐고 readiness는 200 → 503 → 200으로 복구됐다. 이후 버전은 하단 알림명을 한글로 표시하고 서버 오류율 축을 0~100%로 고정한다.
+
+![DB와 드리프트 워커 중단 시 Grafana 화면](grafana-outage.png)
+
 - `bash stockpulse.sh monitor ps`로 서비스 상태를 보고 `bash stockpulse.sh monitor logs receiver`에서 firing과 resolved를 확인한다. 외부 발송은 구성하지 않았다. 모니터링 호스트 자체의 중단은 외부 감시가 필요하다.
 - `python -m pytest -q tests/test_observability.py`를 실행한다. PostgreSQL 통합 테스트는 `tests/verify.sql`을 적용한 전용 DB의 API_TEST_URL이 필요하다.
 - 장애 훈련은 빈 전용 환경에서만 진행한다. `export COMPOSE_PROJECT_NAME=pulseops` 후 `bash stockpulse.sh monitor`와 `bash tests/monitor_outage.sh`를 순서대로 실행한다. DB와 drift를 실제 중단한 뒤 API 503, 알림 수신, 서비스 재개, 알림 해제, API 200을 검사한다. 평소 사용 중인 환경에서는 실행하지 않는다.

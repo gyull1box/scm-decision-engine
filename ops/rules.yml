@@ -4,50 +4,50 @@ groups:
       - alert: TargetDown
         expr: 'up == 0'
         for: 30s
-        labels: {severity: critical}
+        labels: {severity: critical, guide: "수집 대상 중단"}
         annotations: {summary: "Exporter unreachable"}
       - alert: DatabaseUnavailable
         expr: 'scm_database_up == 0'
         for: 15s
-        labels: {severity: critical}
+        labels: {severity: critical, guide: "데이터베이스 조회 실패"}
         annotations: {summary: "SCM read model unavailable"}
       - alert: WorkerUnhealthy
         expr: 'scm_worker_success == 0 or (time() - scm_worker_last_success_seconds > scm_worker_timeout_seconds)'
         for: 60s
-        labels: {severity: critical}
+        labels: {severity: critical, guide: "워커 점검 필요"}
         annotations: {summary: "Worker failed or heartbeat expired"}
       - alert: HighErrorRate
         expr: 'sum(rate(scm_http_requests_total{status="5xx"}[2m])) / sum(rate(scm_http_requests_total[2m])) > 0.05 and sum(increase(scm_http_requests_total[2m])) >= 5'
         for: 15s
-        labels: {severity: warning}
+        labels: {severity: warning, guide: "서버 오류율 상승"}
         annotations: {summary: "API 5xx exceeds 5 percent"}
       - alert: SlowAPI
         expr: 'histogram_quantile(0.95, sum by (le) (rate(scm_http_duration_seconds_bucket[2m]))) > 1'
         for: 1m
-        labels: {severity: warning}
+        labels: {severity: warning, guide: "응답 지연"}
         annotations: {summary: "API p95 above 1s"}
       - alert: DriftDetected
         expr: 'scm_drift_24h{signal!="held"} > 0'
         for: 15s
-        labels: {severity: warning}
+        labels: {severity: warning, guide: '{{ if eq $labels.signal "data_count" }}데이터 분포 변화{{ else }}예측 오차 변화{{ end }}'}
         annotations: {summary: "Drift detected in last 24h"}
       - alert: EvaluationMissing
         expr: 'scm_evaluation_available == 0 and scm_database_up == 1'
         for: 5m
-        labels: {severity: warning}
+        labels: {severity: warning, guide: "모델 평가 자료 없음"}
         annotations: {summary: "No valid evaluation"}
       - alert: ModelRegression
         expr: 'scm_evaluation_wmape{model="challenger"} > ignoring(model) scm_evaluation_wmape{model="incumbent"}'
         for: 15s
-        labels: {severity: warning}
+        labels: {severity: warning, guide: "후보 예측 오차 증가"}
         annotations: {summary: "Candidate WMAPE exceeds incumbent"}
       - alert: SimulationMissing
         expr: 'scm_simulation_available == 0'
         for: 15s
-        labels: {severity: warning}
+        labels: {severity: warning, guide: "모의 발주 자료 없음"}
         annotations: {summary: "Policy snapshot unavailable"}
       - alert: DeliveryRisk
         expr: 'scm_simulation_otd{policy="after"} < 0.95'
         for: 15s
-        labels: {severity: warning}
+        labels: {severity: warning, guide: "모의 납기 준수율 하락"}
         annotations: {summary: "Simulated OTD below 95 percent"}
