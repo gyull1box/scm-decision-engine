@@ -65,6 +65,20 @@ def transaction():
 app = FastAPI(title="StockPulse Approval API", version="1.0")
 
 
+@app.get("/dashboard")
+def dashboard(proposal_id: Annotated[int | None, Query(gt=0, le=approval.MAX_ID)] = None,
+              user=Depends(principal)):
+    from .overview import overview
+    with transaction() as db:
+        return overview(db, proposal_id, user)
+
+
+@app.get("/dashboard/policies", dependencies=[Depends(principal)])
+def policies():
+    from .overview import policy_snapshot
+    return policy_snapshot()
+
+
 @app.post("/proposals", status_code=201)
 def propose(body: approval.Create, key: Key, actor: str = Depends(require("planner"))):
     with transaction() as db:

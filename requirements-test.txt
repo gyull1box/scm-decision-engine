@@ -3,4 +3,5 @@ psycopg[binary]==3.3.10
 -r requirements-forecast.txt
 -r requirements-tracking.txt
 -r requirements-api.txt
+-r requirements-dashboard.txt
 httpx==0.28.1
