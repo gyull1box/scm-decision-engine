@@ -11,6 +11,7 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 04 주간 기준선 | [Seasonal Naive](src/forecasting/seasonal_naive.py), [백테스트 및 검증 결과](docs/seasonal-naive.md) | 결측 대체, 보류, WMAPE, Pinball Loss |
 | 05 분위수 예측 | [LightGBM](src/forecasting/quantiles.py), [기준선 비교와 재현 절차](docs/quantile-backtest.md) | P10·P50·P90, 기준선 대체, 동일 시점 평가 |
 | 06 실험 추적과 레지스트리 | [MLflow 연동](src/forecasting/tracking.py), [등록·재시도·조회 방법](docs/mlflow.md) | 실행별 지표, 버전 재로딩, 장애 복구 |
+| 07 예측 구간 보정 | [Conformal 모델](src/forecasting/conformal.py), [시점 분할과 MLflow 실험 결과](docs/conformal.md) | 동일 행의 포함률, 구간 폭, Pinball Loss 비교 |
 
 데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 주간 기준선과 LightGBM 검증은 Python과 pytest를 사용한다. 솔버, Agent, API, 대시보드, Compose는 후속 단계다.
 
