@@ -2,6 +2,9 @@ name: StockPulse on-prem
 on:
   workflow_call:
     inputs:
+      blue_green:
+        type: boolean
+        default: false
       candidate:
         type: string
         required: true
@@ -12,6 +15,10 @@ on:
         default: ''
   workflow_dispatch:
     inputs:
+      blue_green:
+        description: Switch Nginx between API and Streamlit slots
+        type: boolean
+        default: false
       candidate:
         description: Approved GHCR digest
         type: string
@@ -39,12 +46,16 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.candidate }}
           BASELINE: ${{ inputs.baseline || '' }}
+          BLUE_GREEN: ${{ inputs.blue_green }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
           [[ "$CANDIDATE" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ -z "$BASELINE" || "$BASELINE" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$BLUE_GREEN" == true ]]; then
+            CANDIDATE="blue-green/$CANDIDATE"
+          fi
           printf '%s\n' "$CANDIDATE" "$BASELINE" "$GITHUB_ACTOR" "$TOKEN" > /tmp/pending
           unset TOKEN
           mv /tmp/pending /tmp/request

@@ -1,0 +1,58 @@
+name: stockpulse-bg
+networks:
+  default:
+    external: true
+    name: stockpulse-release_default
+
+x-base: &base
+  restart: unless-stopped
+  init: true
+  pull_policy: never
+x-probe: &probe
+  interval: 3s
+  timeout: 3s
+  start_period: 30s
+  retries: 5
+x-api: &api
+  <<: *base
+  command: [python, -m, uvicorn, src.api.main:app, --host, 0.0.0.0, --port, "8000"]
+  environment:
+    DATABASE_URL: postgresql://pulse:${PULSE_DB_PASS:?}@postgres:5432/pulse
+    SCM_METRICS: "1"
+    SCM_API_USERS: '{"${PULSE_PLANNER:?}":{"actor":"batch","role":"planner"},"${PULSE_BUYER:?}":{"actor":"buyer","role":"approver"}}'
+  healthcheck:
+    <<: *probe
+    test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://localhost:8000/health/ready',timeout=2)"]
+x-ui: &ui
+  <<: *base
+  command: [python, -m, streamlit, run, dashboard/app.py, --server.address=0.0.0.0, --server.headless=true]
+  environment:
+    SCM_API_URL: http://bg-edge:8000
+    SCM_PRACTICE: "1"
+    SCM_DASHBOARD_TOKEN: ${PULSE_BUYER:?}
+  healthcheck:
+    <<: *probe
+    test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://localhost:8501/_stcore/health',timeout=2)"]
+
+services:
+  blue-api:
+    <<: *api
+    image: ${BLUE_IMAGE:?}
+  blue-ui:
+    <<: *ui
+    image: ${BLUE_IMAGE:?}
+  green-api:
+    <<: *api
+    image: ${GREEN_IMAGE:?}
+  green-ui:
+    <<: *ui
+    image: ${GREEN_IMAGE:?}
+  bg-edge:
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    ports: ["127.0.0.1:52800:8000", "127.0.0.1:52850:8501"]
+    volumes:
+      - ${BG_CONFIG:?}:/etc/nginx/conf.d:ro
+    healthcheck:
+      <<: *probe
+      test: [CMD, wget, -qO-, http://127.0.0.1:8000/health/ready]

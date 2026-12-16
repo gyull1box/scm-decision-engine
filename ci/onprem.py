@@ -15,8 +15,12 @@ from ci.verify_release import snapshot
 RUNNER = "ghcr.io/actions/actions-runner@sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359"
 
 
-def authorize(payload, candidate, baseline):
+def authorize(payload, candidate, baseline, blue_green=False):
     requested, previous, actor, token = payload.splitlines()
+    if blue_green:
+        if not requested.startswith("blue-green/"):
+            raise ValueError("Wrong deployment mode")
+        requested = requested.removeprefix("blue-green/")
     if (release.digest(requested) != candidate or previous != baseline
             or not re.fullmatch(r"[a-zA-Z0-9-]{1,39}", actor) or not token):
         raise ValueError("Request does not match host authorization")
@@ -60,14 +64,18 @@ def request(name):
     raise TimeoutError("No job received")
 
 
-def serve(name, candidate, baseline):
+def serve(name, candidate, baseline, blue_green=False):
     report = []
     try:
-        actor, token = authorize(request(name), candidate, baseline)
+        actor, token = authorize(request(name), candidate, baseline, blue_green)
         with tempfile.TemporaryDirectory() as config:
             os.environ["DOCKER_CONFIG"] = config
             release.run("docker", "login", "ghcr.io", "-u", actor, "--password-stdin", input=token)
-            deploy(candidate, baseline, report)
+            if blue_green:
+                from ci.bluegreen import rollout
+                rollout(candidate, baseline, report)
+            else:
+                deploy(candidate, baseline, report)
         report.append("SUCCESS")
     except Exception as exc:
         report.append(f"FAILED ({type(exc).__name__}). Inspect host logs.")
@@ -84,6 +92,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=release.digest)
     parser.add_argument("--drill-from", type=release.digest, default=None)
+    parser.add_argument("--blue-green", action="store_true")
     args = parser.parse_args()
     config = sys.stdin.readline().strip()
     if not config:
@@ -97,7 +106,7 @@ def main():
     try:
         release.run("docker", "exec", "-i", name, "sh", "-c",
                     "umask 077; cat >/tmp/config && mv /tmp/config /tmp/jit", input=config)
-        serve(name, args.candidate, args.drill_from or "")
+        serve(name, args.candidate, args.drill_from or "", args.blue_green)
     finally:
         release.run("docker", "rm", "-f", name)
 

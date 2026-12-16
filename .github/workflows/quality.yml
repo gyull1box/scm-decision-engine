@@ -17,6 +17,10 @@ on:
         description: Deploy after successful publication and hosted rollback drill (requires previous_digest and prepared runner)
         type: boolean
         default: false
+      blue_green:
+        description: Deploy API and Streamlit through the on-prem Nginx gateway (requires onprem)
+        type: boolean
+        default: false
       onprem_drill:
         description: Stop the candidate API on the isolated demo host, verify automatic rollback, then redeploy (requires onprem)
         type: boolean
@@ -242,3 +246,4 @@ jobs:
     with:
       candidate: ${{ needs.publish.outputs.digest }}
       baseline: ${{ inputs.onprem_drill && inputs.previous_digest || '' }}
+      blue_green: ${{ inputs.blue_green }}
