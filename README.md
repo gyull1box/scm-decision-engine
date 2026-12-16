@@ -1,8 +1,55 @@
 # StockPulse · SCM 수요 예측 및 발주 의사결정
 
-ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰할 수 있는 마감만 예측 입력으로 전달한다. 최종 목표는 불확실한 수요와 조달 기간을 반영한 발주로 납기 준수율과 재고 비용의 균형을 찾는 것이다.
+[![StockPulse CI/CD](https://github.com/gyull1box/scm-decision-engine/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/gyull1box/scm-decision-engine/actions/workflows/quality.yml)
+
+수요 급증 시 얼마를 발주해야 납기를 지키면서 보관비와 지연 비용을 줄일 수 있을까? StockPulse는 ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 예측 시점에 알 수 있던 정보만으로 발주량을 계산한다. 담당자는 권고 근거를 검토한 후 승인·수정·반려할 수 있다.
+
+## 실험 결과와 해석
+
+합성 데이터로 재현한 결과다. 비용은 28일 시뮬레이션 기준이며 실제 기업의 절감 실적이 아니다.
+
+| 비교 | 기준 | 적용 후 |
+|---|---:|---:|
+| [Seasonal Naive → LightGBM WMAPE](docs/quantile-backtest.md) · 28개 기준일 × 28일 | 22.07% | 8.28% |
+| [P10–P90 보정 전 → 후](docs/conformal.md) · 포함률 / 평균 폭 | 73.34% / 10.95 | 86.10% / 12.17 |
+| [정기 → 최적화 발주](docs/replenishment.md) · 납기 준수율 | 91.67% | 96.43% |
+| 같은 81개 리드타임 경로의 총비용 | 706,678원 | 700,264원 |
+| 기간 재고 회전율 | 7.395회 | 7.338회 |
+
+지연을 줄여 총비용을 6,414원 절감했지만 평균 재고가 늘어 회전율은 소폭 하락했다. 이번 조건에서 구간 보정 전후의 발주 성과는 같았다. 구간 포함률 개선과 발주 정책의 경제성을 별도로 검증하는 이유다.
+
+```mermaid
+flowchart LR
+  ERP[ERP · WMS · Master] --> SQL[PostgreSQL 마감 · GX 검증]
+  SQL --> F[Feature Mart] --> M[LightGBM · CQR]
+  M --> O[OR-Tools 발주 최적화] --> A[FastAPI · LangGraph]
+  A <--> UI[Streamlit 검토]
+  A --> D[(결정 이력 · Outbox)]
+  M --> E[Evidently 드리프트] --> A
+  E --> R[재학습 워커]
+  D --> R --> T[MLflow 비교 · 승격 · 롤백]
+```
+
+## 데모 실행
 
 **통합 데모** · Docker Engine과 Compose v2를 준비하고 Windows의 WSL Ubuntu 환경에서 [StockPulse.cmd](StockPulse.cmd)를 더블클릭한다. Linux에서는 저장소 루트에서 `bash stockpulse.sh`를 실행한다. 기동 검사 후 [대시보드](http://127.0.0.1:58501) · [FastAPI](http://127.0.0.1:58000/docs) · [MLflow](http://127.0.0.1:55000)를 연다. [운영 및 검증 절차](docs/compose.md)
+
+대시보드에서 예측 구간과 급증 알림을 확인하고, 정책별 비용과 코파일럿 보고서를 비교한 후 검토 이력을 조회한다. MLflow에서는 후보 모델과 기존 모델의 지표를 비교할 수 있다.
+
+## CI/CD와 배포 전 품질 기준
+
+[GitHub Actions](.github/workflows/quality.yml)가 push, PR, 수동 실행마다 두 작업을 병렬로 실행한다.
+
+1. PostgreSQL 16에서 마감 검증, API, 학습용 DB를 분리한다. API 테스트가 추가한 경로가 마감 검사 대상을 바꾸던 문제를 방지한다. SQL 계약과 GX 정상·누락 마감, pytest 전체, MLflow 재조회, 백테스트를 검증한다.
+2. [격리된 Compose 프로젝트](ci/container.sh)에서 이미지를 빌드하고 통합 테스트를 실행한다. DB 중단·재시작 시 readiness가 200 → 503 → 200으로 바뀌고 권고·재학습 건수가 보존되는지 확인한다. 통합 테스트를 다시 실행하고 6개 서비스의 상태와 앱 이미지 ID를 검사한다.
+
+[품질 게이트](ci/gate.py)는 테스트 누락 파일·실패·건너뜀, 미검증 MLflow 기록, 평가 구간의 대체 예측을 차단한다. 고정 합성 표본에서 WMAPE는 기준선보다 낮아야 하고 세 분위수의 Pinball Loss는 악화되면 안 된다. 목표 포함률 80%에 ±10%p를 허용하며, 81개 경로에서 정기 발주 대비 총비용과 OTD가 악화되거나 보류·대체 정책이 발생하면 실패한다. 이 허용 범위는 데모용 회귀 검사 기준이다.
+
+**검증 방법** · Actions에서 StockPulse CI/CD → Run workflow → main을 선택하고 publish를 끈 채 실행한다. 두 작업이 성공하고 이미지 ID가 확인되면 **Release gate**가 통과한다. 실행 화면에서 14일간 제공하는 `quality-evidence`를 내려받아 `reports/`에 풀고 저장소 루트에서 `python -m ci.gate reports`로 결과를 다시 계산한다. 게이트 자체의 실패 사례는 `python -m pytest -q tests/test_ci_gate.py`로 확인한다.
+
+**이미지 게시** · main 수동 실행에서만 publish를 켤 수 있도록 게시 조건을 제한했다. 검증을 통과한 이미지를 다시 빌드하지 않고 ID를 대조한 뒤 `ghcr.io/gyull1box/scm-decision-engine:sha-<commit>`에 올린다. 패키지 쓰기 권한은 게시 작업에만 부여한다. 운영 서버 반영은 별도 절차이며 PR 병합까지 제한하려면 저장소 규칙에 **Release gate**를 필수 검사로 지정한다.
+
+## 단계별 구현과 재현 자료
 
 | 단계 | 산출물 | 검증 기준 |
 |---|---|---|
@@ -21,6 +68,7 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 12 드리프트 | [Evidently](src/monitoring/drift.py), [검출·주입·화면 검증](docs/drift.md) | 재고 분포, D+1 잔차와 MAE, LangGraph 검토 의견 및 알림 |
 | 13 자동 재학습 | [워커](src/forecasting/retrain.py), [운영 절차와 검증](docs/retraining.md) | 드리프트·결정 이력, 동일 시점 성능 비교, MLflow 승격과 롤백 |
 | 14 통합 기동 | [Docker Compose](docker-compose.yml), [검증 기록](docs/compose.md) | 6개 서비스 헬스체크, 모델 등록·승격, 장애 복구와 영속성 |
+| 15 CI/CD | [워크플로](.github/workflows/quality.yml), [게이트 테스트](tests/test_ci_gate.py) | SQL·예측·비용 회귀, 컨테이너 복구, 검증 이미지 게시 조건 |
 
 데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. LangGraph가 급증을 분석하고 FastAPI가 검토 결정을 저장한다. 통합 데모는 합성 데이터를 사용하며 ERP 발주 요청을 Outbox까지만 기록한다.
 

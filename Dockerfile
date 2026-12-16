@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 COPY requirements-*.txt ./
 RUN pip install --no-cache-dir --prefer-binary -r requirements-test.txt && pip check
 COPY src src
+COPY ci ci
 COPY sql sql
 COPY dashboard dashboard
 COPY .streamlit .streamlit

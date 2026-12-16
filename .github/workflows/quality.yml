@@ -1,43 +1,165 @@
-name: StockPulse data quality
-on: [push, pull_request]
+name: StockPulse CI/CD
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested main image to GitHub Container Registry
+        type: boolean
+        required: true
+        default: false
+
 permissions:
   contents: read
+
+concurrency:
+  group: stockpulse-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
-  sql:
-    runs-on: ubuntu-latest
+  data:
+    name: SQL, GX, pytest and model evaluation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       postgres:
-        image: postgres:15
+        image: postgres:16-bookworm
         env:
           POSTGRES_PASSWORD: local_ci_only
-          POSTGRES_DB: stockpulse_test
+          POSTGRES_DB: stockpulse_quality
         ports:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
+          --health-timeout 5s --health-retries 12
     env:
-      DATABASE_URL: postgresql://postgres:local_ci_only@127.0.0.1:5432/stockpulse_test
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+      DATABASE_URL: postgresql://postgres@127.0.0.1:5432/stockpulse_quality
+      API_TEST_URL: postgresql://postgres@127.0.0.1:5432/stockpulse_api
+      PIPELINE_TEST_URL: postgresql://postgres@127.0.0.1:5432/stockpulse_pipeline
+      CQR_TEST_URL: postgresql://postgres@127.0.0.1:5432/stockpulse_pipeline
+      DO_NOT_TRACK: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          python-version: '3.11'
-      - run: psql -X "$DATABASE_URL" -f tests/verify.sql
-      - name: Verify sales to LightGBM training rows
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: 'requirements-*.txt'
+      - name: Install dependencies
         run: |
-          psql -X "$DATABASE_URL" -c 'CREATE DATABASE stockpulse_pipeline'
-          psql -X "${DATABASE_URL%/*}/stockpulse_pipeline" -f tests/lightgbm_pipeline.sql
-      - run: python -m pip install -r requirements-dq.txt -r requirements-test.txt
-      - name: Check weekly and LightGBM forecasts with fallback
+          python -m pip install -r requirements-dq.txt -r requirements-test.txt
+          python -m pip check
+      - name: Verify SQL contracts in isolated databases
         run: |
-          export PIPELINE_TEST_URL="${DATABASE_URL%/*}/stockpulse_pipeline"
-          psql -X "$PIPELINE_TEST_URL" -f tests/quantile_history.sql
-          API_TEST_URL="$DATABASE_URL" CQR_TEST_URL="$PIPELINE_TEST_URL" python -m pytest -q tests
-          DATABASE_URL="$PIPELINE_TEST_URL" python -m src.forecasting.calibrate --start 2024-01-29T06:10+09:00 --calibration 2024-08-01T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00 --out .local/cqr
-          python -m src.optimization.simulate --audit .local/cqr/audit.jsonl --out .local/replenishment
-          DATABASE_URL="$PIPELINE_TEST_URL" python -m src.forecasting.compare --start 2024-01-29T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00 --out .local/annual --track
-      - run: python -m src.data_quality.check 2017-01-06
-      - name: Missing close must fail
+          createdb stockpulse_api
+          createdb stockpulse_pipeline
+          psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f tests/verify.sql
+          psql -X -v ON_ERROR_STOP=1 -d "$API_TEST_URL" -f tests/verify.sql
+          psql -X -v ON_ERROR_STOP=1 -d "$PIPELINE_TEST_URL" -f tests/lightgbm_pipeline.sql -f tests/quantile_history.sql
+      - name: Accept zero sales and reject only the expected missing close
         run: |
-          if python -m src.data_quality.check 2017-01-08; then exit 1; fi
+          python -m src.data_quality.check 2017-01-06
+          code=0
+          python -m src.data_quality.check 2017-01-08 2>missing.log || code=$?
+          test "$code" -eq 1
+          grep -Fx 'Missing close or incomplete daily row' missing.log
+      - name: Run pytest with PostgreSQL and MLflow
+        run: python -m pytest -q --tb=short tests --junitxml=reports/pytest.xml
+      - name: Evaluate calibration, policy and forecasts
+        env:
+          DATABASE_URL: ${{ env.PIPELINE_TEST_URL }}
+        run: |
+          common=(--start 2024-01-29T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00)
+          python -m src.forecasting.calibrate "${common[@]}" --calibration 2024-08-01T06:10+09:00 --out reports/cqr
+          python -m src.optimization.simulate --audit reports/cqr/audit.jsonl --out reports/replenishment
+          python -m src.forecasting.compare "${common[@]}" --out reports/annual --track
+      - name: Enforce evidence and KPI thresholds
+        run: |
+          python -m ci.gate reports > reports/gate.json
+          cat reports/gate.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: quality-evidence
+          retention-days: 14
+          path: |
+            reports/pytest.xml
+            reports/gate.json
+            reports/*/metrics.json
+            reports/*/tracking.json
+            reports/replenishment/summary.json
+
+  containers:
+    name: Build, boot, verify and recover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      image_id: ${{ steps.compose.outputs.image_id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test the release image on a fresh Compose project
+        id: compose
+        env:
+          CI_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          EXPORT_IMAGE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish }}
+        run: bash ci/container.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+        with:
+          name: tested-image
+          path: stockpulse.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  gate:
+    name: Release gate
+    needs: [data, containers]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both jobs to succeed
+        env:
+          DATA: ${{ needs.data.result }}
+          CONTAINERS: ${{ needs.containers.result }}
+          IMAGE_ID: ${{ needs.containers.outputs.image_id }}
+        run: |
+          echo "Data $DATA · Compose $CONTAINERS · Image $IMAGE_ID" >> "$GITHUB_STEP_SUMMARY"
+          test "$DATA" = success
+          test "$CONTAINERS" = success
+          [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+  publish:
+    name: Publish tested image to GHCR
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+    needs: [gate, containers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: tested-image
+      - name: Verify image identity and publish commit tag
+        env:
+          EXPECTED: ${{ needs.containers.outputs.image_id }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker load -i stockpulse.tar.gz
+          test "$(docker image inspect --format '{{.Id}}' "$EXPECTED")" = "$EXPECTED"
+          target="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA"
+          docker tag "$EXPECTED" "$target"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$target"
+          echo "Published $target" >> "$GITHUB_STEP_SUMMARY"
