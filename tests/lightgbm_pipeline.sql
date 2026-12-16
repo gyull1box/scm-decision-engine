@@ -4,6 +4,7 @@
 \ir ../sql/02_close.sql
 \ir ../sql/04_features.sql
 \ir ../sql/05_lightgbm.sql
+\ir ../sql/12_retrain.sql
 INSERT INTO raw.sales
 SELECT date '2025-01-01'+n,1,1,n%10 FROM generate_series(0,59) n;
 \ir ../sql/03_seed.sql

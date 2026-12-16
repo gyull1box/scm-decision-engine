@@ -84,17 +84,22 @@ class QuantileModel:
 
     @classmethod
     def fit(cls, rows):
-        x, y = [], []
+        x, y, weights = [], [], []
         for row in rows:
             values = vector(row)
             if values is not None and valid(row.get("y_demand")):
+                weight = row.get("sample_weight", 1)
+                if not valid(weight) or not 0 < weight <= 2:
+                    return cls(reason="invalid_weight")
+                weights.append(float(weight))
                 x.append(values)
                 y.append(float(row["y_demand"]))
         if len(y) < 28:
             return cls(reason="insufficient_training", training_rows=len(y))
         try:
             import lightgbm as lgb
-            data = lgb.Dataset(np.asarray(x), label=y, feature_name=list(FEATURES),
+            data = lgb.Dataset(np.asarray(x), label=y, weight=weights if any(w != 1 for w in weights) else None,
+                               feature_name=list(FEATURES),
                                categorical_feature=["site", "sku"], free_raw_data=False)
             models = [lgb.train(dict(PARAMS, alpha=q), data, num_boost_round=ROUNDS)
                       for q in LEVELS]

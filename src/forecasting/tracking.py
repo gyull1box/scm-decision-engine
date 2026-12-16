@@ -64,7 +64,8 @@ def predict_registered(row, model_version, store=DEFAULT_STORE):
         import mlflow
         import pandas as pd
         name = NAMES["lightgbm"]
-        item = client.get_model_version(name, str(model_version))
+        item = (client.get_model_version_by_alias(name, "champion") if model_version == "champion"
+                else client.get_model_version(name, str(model_version)))
         if item.tags.get("validation") != "verified":
             return fallback(row, "unverified_version")
         model = mlflow.pyfunc.load_model(f"models:/{name}/{item.version}")
