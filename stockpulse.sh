@@ -11,6 +11,10 @@ if [[ ! -e "$envfile" ]]; then
    done > "$envfile")
 fi
 compose=(docker compose --env-file "$envfile" -f docker-compose.yml)
+if [[ "${1:-}" == monitor ]]; then
+  export COMPOSE_PROFILES=ops
+  shift
+fi
 case "${1:-up}" in
   up)
     # Restrict the build context before crossing the Windows/WSL filesystem boundary.
@@ -21,6 +25,9 @@ case "${1:-up}" in
       "${compose[@]}" exec -T api python -m pytest -q -p no:cacheprovider tests/compose_smoke.py
     fi
     "${compose[@]}" ps
+    if [[ "${COMPOSE_PROFILES:-}" == ops ]]; then
+      printf 'Grafana http://127.0.0.1:%s/d/scm/stockpulse\nPrometheus http://127.0.0.1:%s\nAlertmanager http://127.0.0.1:%s\n' "${GRAFANA_PORT:-53000}" "${PROM_PORT:-53990}" "${ALERT_PORT:-53993}"
+    fi
     printf 'Dashboard http://127.0.0.1:%s\nAPI http://127.0.0.1:%s/docs\nMLflow http://127.0.0.1:%s\n' "${UI_PORT:-58501}" "${API_PORT:-58000}" "${MLFLOW_PORT:-55000}"
     ;;
   test) "${compose[@]}" exec -T api python -m pytest -q -p no:cacheprovider tests/compose_smoke.py ;;

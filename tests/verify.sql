@@ -5,6 +5,7 @@
 \ir ../sql/05_lightgbm.sql
 \ir ../sql/08_approval.sql
 \ir ../sql/09_copilot.sql
+\ir ../sql/12_retrain.sql
 \ir quality.sql
 \ir seed.sql
 \ir edge.sql

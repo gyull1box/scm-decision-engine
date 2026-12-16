@@ -1,0 +1,1620 @@
+{
+  "uid": "scm",
+  "title": "StockPulse  /  SCM Operations",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "editable": false,
+  "panels": [
+    {
+      "id": 19,
+      "type": "text",
+      "title": "StockPulse   /   처음 보는 분을 위한 3단계",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**① 장애 확인**　UP은 정상, DOWN은 점검 필요입니다. 긴급 장애가 있으면 하단 알림부터 확인하세요. 값이 없으면 0으로 해석하지 마세요.  \n**② 예측 확인**　워커가 정상이어도 드리프트가 감지될 수 있습니다. 기존·후보의 오차는 낮을수록, 포함률은 80%에 가까울수록 좋습니다.  \n**③ 발주 판단**　모의 발주에서 납기와 비용을 비교하세요. 실제 검토와 승인은 Streamlit에서 진행합니다. 각 제목 옆 ⓘ에 설명이 있습니다."
+      }
+    },
+    {
+      "id": 1,
+      "title": "API 수집",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"api\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "UP은 API 프로세스가 메트릭을 보낸다는 뜻입니다. 실제 요청 실패는 5xx 오류율과 DB 상태를 함께 보세요."
+    },
+    {
+      "id": 2,
+      "title": "DB 조회",
+      "type": "stat",
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_database_up",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "DOWN이면 마감·권고·평가 정보를 읽을 수 없습니다. 발주 결정을 보류하고 PostgreSQL과 API 로그를 확인하세요."
+    },
+    {
+      "id": 3,
+      "title": "드리프트 워커",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(scm_worker_success{job=\"drift\"} * (time() - scm_worker_last_success_seconds < bool scm_worker_timeout_seconds)) or on(job) (up{job=\"drift\"} * 0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "최근 검사 주기의 실행 상태입니다. UP이어도 데이터나 예측 오차의 변화가 감지될 수 있습니다. DOWN이면 drift 로그를 확인하세요."
+    },
+    {
+      "id": 4,
+      "title": "재학습 워커",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(scm_worker_success{job=\"retrain\"} * (time() - scm_worker_last_success_seconds < bool scm_worker_timeout_seconds)) or on(job) (up{job=\"retrain\"} * 0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "최근 작업 확인이 성공한 상태입니다. 학습할 사건이 없어 건너뛴 경우도 UP입니다. DOWN이면 retrain 로그와 MLflow 연결을 확인하세요."
+    },
+    {
+      "id": 5,
+      "title": "긴급 장애",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{alertstate=\"firing\",severity=\"critical\"}) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "현재 발생 중인 critical 알림 수입니다. 1건 이상이면 아래 알림 이름과 DOWN 카드를 먼저 확인하세요."
+    },
+    {
+      "id": 6,
+      "title": "주의 알림",
+      "type": "stat",
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{alertstate=\"firing\",severity=\"warning\"}) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "발생 중인 warning 알림 수입니다. 데모는 수요와 재고 변화를 주입하므로 정상 기동해도 경고가 남습니다."
+    },
+    {
+      "id": 7,
+      "title": "API 응답 시간 · P95",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(scm_http_duration_seconds_bucket[2m]))) * 1000",
+          "legendFormat": "P95",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": [],
+          "custom": {
+            "fillOpacity": 14,
+            "lineWidth": 2,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "description": "최근 2분간 요청의 약 95%가 이 시간 안에 처리됐습니다. 1초 초과가 1분 지속되면 DB 지연과 API 로그를 확인하세요. 헬스체크도 포함합니다."
+    },
+    {
+      "id": 8,
+      "title": "서버 오류율 · 5xx",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 8,
+        "y": 7,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(scm_http_requests_total{status=\"5xx\"}[2m])) / sum(rate(scm_http_requests_total[2m]))",
+          "legendFormat": "5xx",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": [],
+          "custom": {
+            "fillOpacity": 14,
+            "lineWidth": 2,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "description": "최근 2분간 전체 HTTP 응답 중 서버 오류 비율입니다. 요청 5건 이상에서 5% 초과가 15초 지속되면 경고합니다. 4xx는 제외합니다."
+    },
+    {
+      "id": 9,
+      "title": "드리프트 · 최근 24시간",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 7,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_drift_24h",
+          "legendFormat": "{{signal}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "data_count"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "데이터"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "concept_count"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "개념"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "held"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "판정 보류"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "데이터는 입력 분포 변화, 개념은 예측 오차 변화 신호입니다. 둘 다 감지한 사건은 양쪽에 포함됩니다. 보류는 판정 근거 부족입니다. Streamlit에서 품목별 근거를 확인하세요."
+    },
+    {
+      "id": 10,
+      "title": "예측 오차 · WMAPE",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_evaluation_wmape",
+          "legendFormat": "{{model}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "light-blue",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "incumbent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "기존"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "challenger"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "후보"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "절대오차 합을 실제 수요 합으로 나눈 값입니다. 낮을수록 좋습니다. 최근 완료된 재학습의 기존 모델과 후보를 비교하며 현재 배포 버전은 MLflow에서 확인하세요."
+    },
+    {
+      "id": 11,
+      "title": "예측 구간 포함률",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_evaluation_coverage",
+          "legendFormat": "{{model}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "light-blue",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "incumbent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "기존"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "challenger"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "후보"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "실제 수요가 P10과 P90 사이에 든 비율입니다. 목표 80%와의 차이를 봅니다. 구간이 넓으면 포함률도 커질 수 있습니다."
+    },
+    {
+      "id": 12,
+      "title": "분위수 손실 · Pinball",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_evaluation_pinball",
+          "legendFormat": "{{model}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "light-blue",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "incumbent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "기존"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "challenger"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "후보"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "P10·P50·P90의 비대칭 오차를 평균했습니다. 같은 평가 표본에서 낮을수록 좋습니다."
+    },
+    {
+      "id": 13,
+      "title": "모의 발주 · 납기 준수율",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_simulation_otd",
+          "legendFormat": "{{policy}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "periodic"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "정기 발주"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "before"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보정 전"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "after"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보정 후"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "OTD는 납기를 지킨 비율입니다. 높을수록 좋습니다. 정기 발주와 보정 전후 정책을 같은 합성 수요와 리드타임에서 비교합니다."
+    },
+    {
+      "id": 14,
+      "title": "모의 발주 · 재고 회전율",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_simulation_turns",
+          "legendFormat": "{{policy}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 3,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "periodic"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "정기 발주"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "before"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보정 전"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "after"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보정 후"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "28일간 재고 회전 횟수입니다. 낮아지면 평균 재고가 늘었는지 확인하고 납기와 함께 판단하세요."
+    },
+    {
+      "id": 15,
+      "title": "모의 발주 · 총비용 (원)",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_simulation_total",
+          "legendFormat": "{{policy}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "periodic"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "정기 발주"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "before"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보정 전"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "after"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보정 후"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "28일 합성 시뮬레이션 결과입니다. 원가·보관·지연·발주·긴급 비용을 합산합니다. 실제 지출액과 구분하세요."
+    },
+    {
+      "id": 16,
+      "title": "발주 검토 · DB 현재 상태",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scm_proposals",
+          "legendFormat": "{{state}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pending"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "승인 대기"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "approved"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "승인"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "edited"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "수정"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rejected"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "반려"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "expired"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "만료"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "holds"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "보류"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "justifyMode": "center"
+      },
+      "description": "현재 DB 권고의 상태별 건수입니다. 승인 대기는 Streamlit에서 보고서를 읽고 승인·수정·반려하세요. 만료 건은 새로 계산해야 합니다."
+    },
+    {
+      "id": 17,
+      "title": "발생 중인 알림",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "legendFormat": "{{alertname}} · {{job}} {{signal}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "알림 단위로 1이 표시됩니다. TargetDown은 수집 실패, DatabaseUnavailable은 DB 조회 장애, DriftDetected는 최근 변화 신호입니다. Alertmanager에서 상세 원인을 확인하세요."
+    },
+    {
+      "id": 18,
+      "title": "평가 후 경과",
+      "type": "stat",
+      "gridPos": {
+        "x": 20,
+        "y": 23,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - scm_evaluation_timestamp_seconds",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pulse"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1000000000000
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      },
+      "description": "최근 완료된 재학습 작업의 생성 시각 기준입니다. 값이 없으면 평가 이력과 DB 연결을 확인하세요."
+    }
+  ]
+}

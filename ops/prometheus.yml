@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 10s
+  scrape_timeout: 7s
+  evaluation_interval: 5s
+rule_files: [/etc/prometheus/rules.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ['api:9100']
+  - job_name: drift
+    static_configs:
+      - targets: ['drift:9100']
+  - job_name: retrain
+    static_configs:
+      - targets: ['retrain:9100']
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['alertmanager:9093']

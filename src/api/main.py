@@ -1,5 +1,5 @@
 """Run with python -m uvicorn src.api.main:app --host 127.0.0.1."""
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 import json
 import os
 from secrets import compare_digest
@@ -12,6 +12,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from . import approval
+from src.monitoring import metrics
 
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 ProposalId = Annotated[int, Path(gt=0, le=approval.MAX_ID)]
@@ -62,7 +63,19 @@ def transaction():
         raise HTTPException(503, "database_unavailable", headers={"Retry-After": "3"}) from None
 
 
-app = FastAPI(title="StockPulse Approval API", version="1.0")
+@asynccontextmanager
+async def lifespan(app):
+    server = metrics.serve(metrics.REGISTRY) if os.getenv("SCM_METRICS") == "1" else None
+    try:
+        yield
+    finally:
+        if server:
+            server[0].shutdown()
+            server[0].server_close()
+
+
+app = FastAPI(title="StockPulse Approval API", version="1.0", lifespan=lifespan)
+app.add_middleware(metrics.ObserveHTTP)
 
 
 @app.get("/health/ready")

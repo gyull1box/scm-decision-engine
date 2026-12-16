@@ -122,6 +122,8 @@ def tick(role):
 
 
 def worker(role, interval):
+    from src.monitoring.metrics import worker_metrics
+    record = worker_metrics(interval) if os.getenv("SCM_METRICS") == "1" else None
     HEARTBEAT.unlink(missing_ok=True)
     while True:
         try:
@@ -133,9 +135,15 @@ def worker(role, interval):
         except Exception as exc:
             LOG.warning("%s unavailable (%s), retrying", role, type(exc).__name__)
             HEARTBEAT.unlink(missing_ok=True)
-            time.sleep(min(30, interval))
+            ok = False
         else:
-            time.sleep(interval)
+            ok = True
+        if record:
+            try:
+                record(ok)
+            except Exception:
+                LOG.warning("Worker observation dropped")
+        time.sleep(interval if ok else min(30, interval))
 
 
 if __name__ == "__main__":

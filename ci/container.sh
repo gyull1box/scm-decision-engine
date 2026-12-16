@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME="stockpulse-ci-$CI_RUN_ID"
 export STOCKPULSE_IMAGE="stockpulse:ci-$CI_RUN_ID" SCM_DEMO=1
 export UI_PORT=59501 API_PORT=59000 MLFLOW_PORT=56000
+export COMPOSE_PROFILES=ops POLL_SECONDS=900
 if [[ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")" ]]; then
   echo 'A previous project already owns these volumes' >&2
   exit 2
@@ -21,12 +22,17 @@ cleanup() {
 }
 trap cleanup EXIT
 bash stockpulse.sh
+bash stockpulse.sh exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+bash stockpulse.sh exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+if [[ "${CHECK_GRAFANA:-0}" == 1 ]]; then python ci/grafana.py baseline; fi
+bash tests/monitor_outage.sh
+if [[ "${CHECK_GRAFANA:-0}" == 1 ]]; then python ci/grafana.py recovered; fi
 bash tests/compose_outage.sh
 bash stockpulse.sh test
 image_id=$(docker image inspect --format '{{.Id}}' "$STOCKPULSE_IMAGE")
 # Readiness may recover before Docker's next scheduled health probe.
 deadline=$((SECONDS + 90))
-for service in postgres api dashboard mlflow drift retrain; do
+for service in postgres api dashboard mlflow drift retrain receiver prometheus alertmanager grafana; do
   container=$(bash stockpulse.sh ps -q "$service")
   while true; do
     health=$(docker inspect --format '{{.State.Health.Status}}' "$container")
@@ -35,7 +41,7 @@ for service in postgres api dashboard mlflow drift retrain; do
     (( SECONDS < deadline )) || exit 1
     sleep 2
   done
-  if [[ "$service" != postgres ]]; then
+  if [[ "$service" =~ ^(api|dashboard|mlflow|drift|retrain|receiver)$ ]]; then
     actual=$(docker inspect --format '{{.Image}}' "$container")
     echo "$service image=$actual expected=$image_id"
     [[ "$actual" == "$image_id" ]]

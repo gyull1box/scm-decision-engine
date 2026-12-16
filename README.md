@@ -32,6 +32,8 @@ flowchart LR
 
 ## 데모 실행
 
+**운영 모니터링** · Windows에서 `StockPulse.cmd monitor`, Linux에서 `bash stockpulse.sh monitor`를 실행한다. [Grafana 화면](http://127.0.0.1:53000/d/scm/stockpulse) 상단에서 장애 → 예측 → 발주 순서로 읽는다. [첫 방문자 가이드와 장애 훈련](docs/observability.md)
+
 **통합 데모** · Docker Engine과 Compose v2를 준비하고 Windows의 WSL Ubuntu 환경에서 [StockPulse.cmd](StockPulse.cmd)를 더블클릭한다. Linux에서는 저장소 루트에서 `bash stockpulse.sh`를 실행한다. 기동 검사 후 [대시보드](http://127.0.0.1:58501) · [FastAPI](http://127.0.0.1:58000/docs) · [MLflow](http://127.0.0.1:55000)를 연다. [운영 및 검증 절차](docs/compose.md)
 
 대시보드에서 예측 구간과 급증 알림을 확인하고, 정책별 비용과 코파일럿 보고서를 비교한 후 검토 이력을 조회한다. MLflow에서는 후보 모델과 기존 모델의 지표를 비교할 수 있다.
@@ -71,6 +73,7 @@ flowchart LR
 | 13 자동 재학습 | [워커](src/forecasting/retrain.py), [운영 절차와 검증](docs/retraining.md) | 드리프트·결정 이력, 동일 시점 성능 비교, MLflow 승격과 롤백 |
 | 14 통합 기동 | [Docker Compose](docker-compose.yml), [검증 기록](docs/compose.md) | 6개 서비스 헬스체크, 모델 등록·승격, 장애 복구와 영속성 |
 | 15 CI/CD | [워크플로](.github/workflows/quality.yml), [게이트 테스트](tests/test_ci_gate.py) | SQL·예측·비용 회귀, 컨테이너 복구, 검증 이미지 게시 조건 |
+| 16 운영 모니터링 | [Grafana](ops/dashboards/scm.json), [알림](ops/rules.yml), [운영 가이드](docs/observability.md) | 지연·오류·워커·평가·드리프트·발주 지표, 장애 발생과 해제 |
 
 데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. LangGraph가 급증을 분석하고 FastAPI가 검토 결정을 저장한다. 통합 데모는 합성 데이터를 사용하며 ERP 발주 요청을 Outbox까지만 기록한다.
 

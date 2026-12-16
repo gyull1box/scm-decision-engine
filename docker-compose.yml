@@ -8,6 +8,7 @@ x-db: &db
   DATABASE_URL: postgresql://pulse:${PULSE_DB_PASS:?run stockpulse.sh}@postgres:5432/pulse
 x-worker: &worker
   <<: *db
+  SCM_METRICS: "1"
   SCM_MLFLOW_URI: http://mlflow:5000
   MLFLOW_HTTP_REQUEST_TIMEOUT: "15"
   MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
@@ -55,6 +56,7 @@ services:
     <<: *app
     environment:
       <<: *db
+      SCM_METRICS: "1"
       SCM_API_USERS: '{"${PULSE_PLANNER:?run stockpulse.sh}":{"actor":"batch","role":"planner"},"${PULSE_BUYER:?run stockpulse.sh}":{"actor":"buyer","role":"approver"}}'
     command: [python, -m, uvicorn, src.api.main:app, --host, 0.0.0.0, --port, "8000"]
     ports: ["127.0.0.1:${API_PORT:-58000}:8000"]
@@ -106,6 +108,64 @@ services:
       <<: *probe
       start_period: 240s
       test: [CMD, python, -m, src.runtime, health]
+  receiver:
+    <<: *app
+    profiles: [ops]
+    command: [python, -m, src.monitoring.receiver]
+    logging:
+      options: {max-size: "5m", max-file: "3"}
+    healthcheck:
+      <<: *probe
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:9095/ready',timeout=3)"]
+  alertmanager:
+    profiles: [ops]
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager, --cluster.listen-address=]
+    ports: ["127.0.0.1:${ALERT_PORT:-53993}:9093"]
+    volumes:
+      - ./ops/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alerts:/alertmanager
+    healthcheck:
+      <<: *probe
+      test: [CMD, wget, -qO-, http://127.0.0.1:9093/-/ready]
+  prometheus:
+    profiles: [ops]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=512MB]
+    ports: ["127.0.0.1:${PROM_PORT:-53990}:9090"]
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/rules.yml:/etc/prometheus/rules.yml:ro
+      - timeseries:/prometheus
+    healthcheck:
+      <<: *probe
+      test: [CMD, wget, -qO-, http://127.0.0.1:9090/-/ready]
+  grafana:
+    profiles: [ops]
+    image: grafana/grafana:12.3.2
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/stockpulse/scm.json
+    volumes:
+      - ./ops/grafana:/etc/grafana/provisioning:ro
+      - ./ops/dashboards:/var/lib/stockpulse:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:${GRAFANA_PORT:-53000}:3000"]
+    healthcheck:
+      <<: *probe
+      test: [CMD, wget, -qO-, http://127.0.0.1:3000/api/health]
 volumes:
+  grafana:
+  timeseries:
+  alerts:
   pgdata:
   registry:
