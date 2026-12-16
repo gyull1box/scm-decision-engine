@@ -1,0 +1,71 @@
+{
+  "paths": 81,
+  "initial": 200,
+  "volume": 1369,
+  "rules": {
+    "pack": 12,
+    "moq": 12,
+    "unit": 500,
+    "budget": 300000,
+    "holding": 2,
+    "delay": 100,
+    "fixed": 1000,
+    "expedite": 200
+  },
+  "periodic": {
+    "otd": 0.9166666666666666,
+    "turns": 7.39505105144355,
+    "avg_stock": 187.10714285714286,
+    "ending_stock": 223.0,
+    "ordered": 1392.0,
+    "safety": 49.0,
+    "emergency_qty": 0.0,
+    "cogs": 684500.0,
+    "holding": 10478.0,
+    "delay": 7700.0,
+    "ordering": 4000.0,
+    "expedite": 0.0,
+    "total": 706678.0,
+    "holds": 0,
+    "fallbacks": 0
+  },
+  "before": {
+    "otd": 0.9642857142857143,
+    "turns": 7.338231144992522,
+    "avg_stock": 188.64285714285714,
+    "ending_stock": 187.0,
+    "ordered": 1356.0,
+    "safety": 50.5,
+    "emergency_qty": 0.0,
+    "cogs": 684500.0,
+    "holding": 10564.0,
+    "delay": 1200.0,
+    "ordering": 4000.0,
+    "expedite": 0.0,
+    "total": 700264.0,
+    "holds": 0,
+    "fallbacks": 0
+  },
+  "after": {
+    "otd": 0.9642857142857143,
+    "turns": 7.338231144992522,
+    "avg_stock": 188.64285714285714,
+    "ending_stock": 187.0,
+    "ordered": 1356.0,
+    "safety": 51.25,
+    "emergency_qty": 0.0,
+    "cogs": 684500.0,
+    "holding": 10564.0,
+    "delay": 1200.0,
+    "ordering": 4000.0,
+    "expedite": 0.0,
+    "total": 700264.0,
+    "holds": 0,
+    "fallbacks": 0
+  },
+  "status": "ok",
+  "paths_cheaper_than_periodic": {
+    "before": 70,
+    "after": 70
+  }
+}
