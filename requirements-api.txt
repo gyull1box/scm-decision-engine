@@ -4,3 +4,4 @@ psycopg[binary]==3.3.10
 -r requirements-optimization.txt
 -r requirements-forecast.txt
 -r requirements-agent.txt
+-r requirements-monitoring.txt

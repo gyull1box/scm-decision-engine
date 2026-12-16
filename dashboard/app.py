@@ -213,8 +213,8 @@ def api(path, **kwargs):
     return request(BASE, token, path, **kwargs)
 
 
-nav, refresh = st.columns([6,1])
-page = nav.segmented_control("메뉴", ["발주 검토","급증 알림","코파일럿","정책 비교","결정 이력"],
+nav, refresh = st.columns([5,1])
+page = nav.segmented_control("메뉴", ["발주 검토","급증 알림","드리프트","코파일럿","정책 비교","결정 이력"],
                              default="발주 검토", label_visibility="collapsed") or "발주 검토"
 refresh.button("새로고침", icon=":material/refresh:", width="stretch")
 selected = st.session_state.get("selected")
@@ -233,6 +233,33 @@ except ApiError as exc:
     st.warning("마지막 조회 화면입니다. 연결 복구 전까지 발주 결정을 차단합니다.")
 stats = data["stats"]
 user = data["user"]
+drift = data.get("drift", [])
+if page == "드리프트":
+    st.subheader("모델 모니터링 · 최근 알림 30건")
+    st.caption("같은 거점·SKU의 이전 28일과 최근 28일 비교 · 다음 날 P50 예측 기준")
+    if not drift:
+        st.info("기록된 드리프트 또는 판정 보류 알림이 없습니다.")
+    for row in drift:
+        e = row["evidence"]
+        labels = {"DATA": "데이터 변화", "CONCEPT": "개념 변화 의심"}
+        with st.container(border=True):
+            st.subheader(f"{row['day']} · 거점 {row['site']} / SKU {row['sku']}")
+            st.text(e["model"])
+            if e["signals"]:
+                st.warning(" · ".join(labels[s] for s in e["signals"]))
+            for field, title in (("stock", "평균 재고"), ("residual", "예측 MAE")):
+                item = e.get(field, {})
+                if "p" in item:
+                    st.write(f"{title}　 **{item['before']:.2f} → {item['after']:.2f} EA**"
+                             f"　 KS p값 {item['p']:.3g}　 표본 {item['n_ref']} / {item['n_cur']}")
+            if e["reason"]:
+                st.info("판정 보류 · " + ", ".join(e["reason"]))
+            if e.get("report"):
+                st.caption("코파일럿 검토 의견" if e["source"] == "langgraph" else "수동 검토")
+                st.text(e["report"])
+    st.stop()
+if drift and page == "발주 검토":
+    st.warning(f"전체 거점의 최근 모니터링 알림 {len(drift)}건 · 드리프트 메뉴에서 확인하세요.")
 if "flash" in st.session_state:
     action, qty, status = st.session_state.pop("flash")
     st.success(f"{LABEL[action]} 저장 완료 · 최종 {qty:,} EA")
@@ -271,6 +298,10 @@ if choice != p["id"]:
 right.caption(f"{user['actor']}　·　{stats['fetched_at'][:19].replace('T',' ')} 조회　·　검토 대기 {stats['pending']}건")
 context = data["context"]
 if page == "코파일럿":
+    for row in drift:
+        e = row["evidence"]
+        if row["run_id"] == p["run_id"] and e["model"] == p["model_uri"] and e.get("report"):
+            st.warning(e["report"])
     report(context, p)
     st.stop()
 inputs = p["report"].get("inputs", {})

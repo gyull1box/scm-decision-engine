@@ -33,7 +33,13 @@ def overview(db, pid, user):
         FROM ops.alert a JOIN ops.run r USING(run_id)
         WHERE a.kind='DEMAND_SURGE' ORDER BY a.created_at DESC LIMIT 30
     """).fetchall()
-    result = dict(stats=stats, user={k: user[k] for k in ("actor", "role")},
+    drift = db.execute("""
+        SELECT a.alert_id,a.run_id,r.site,r.sku,r.day,a.evidence,a.created_at
+        FROM ops.alert a JOIN ops.run r USING(run_id)
+        WHERE a.kind LIKE 'DRIFT:%' AND a.evidence->>'status' IN ('DRIFT','HOLD')
+        ORDER BY a.created_at DESC LIMIT 30
+    """).fetchall()
+    result = dict(stats=stats, drift=drift, user={k: user[k] for k in ("actor", "role")},
                   options=options, alerts=alerts, proposal=None)
     if not options and pid is None:
         return result

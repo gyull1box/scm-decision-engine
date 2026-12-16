@@ -65,6 +65,12 @@ def transaction():
 app = FastAPI(title="StockPulse Approval API", version="1.0")
 
 
+@app.post("/monitor/drift", dependencies=[Depends(require("planner"))])
+def check_drift(body: approval.Create):
+    from src.monitoring.drift import monitor
+    return monitor(body.run_id, body.model_uri)
+
+
 @app.get("/dashboard")
 def dashboard(proposal_id: Annotated[int | None, Query(gt=0, le=approval.MAX_ID)] = None,
               user=Depends(principal)):

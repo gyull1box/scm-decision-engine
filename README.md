@@ -16,6 +16,7 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 09 발주 검토 API | [FastAPI](src/api/main.py), [승인 계약과 실행 예제](docs/approval-api.md) | 권고 버전, 승인·수정·반려, 동시 요청과 롤백 |
 | 10 SCM 코파일럿 | [LangGraph](src/agent/workflow.py), [시연과 검증](docs/copilot.md) | 수요 급증, 행사·재고 분석, 시뮬레이션과 보고서, 승인 중단·재개 |
 | 11 현업 대시보드 | [Streamlit](dashboard/app.py), [실행 및 화면 검증](docs/dashboard.md) | 수요 구간·알림·정책 KPI·보고서, 결정 이력, 연결 장애 시 쓰기 차단 |
+| 12 드리프트 | [Evidently](src/monitoring/drift.py), [검출·주입·화면 검증](docs/drift.md) | 재고 분포, D+1 잔차와 MAE, LangGraph 검토 의견 및 알림 |
 
 데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 예측과 발주 최적화 검증은 Python과 pytest를 사용한다. LangGraph가 급증을 분석하고 FastAPI가 검토 결정을 저장한다. ERP 송신 워커, 대시보드, Compose는 후속 단계다.
 
