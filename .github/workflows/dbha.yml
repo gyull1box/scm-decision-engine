@@ -1,0 +1,34 @@
+name: PostgreSQL HA drill
+on: workflow_dispatch
+permissions:
+  contents: read
+  packages: read
+jobs:
+  failover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Pull approved Blue and Green images
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          bash dbha/compose.sh pull --policy always blue-api green-api
+      - name: Kill the current database primary and verify recovery
+        run: python3 -u -m dbha.run
+      - if: failure()
+        run: |
+          bash dbha/compose.sh ps -a
+          bash dbha/compose.sh logs --tail 12 pg1 pg2 pg3 writer
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: database-failover
+          path: .local/dbha-evidence/
+          include-hidden-files: true
+          retention-days: 14

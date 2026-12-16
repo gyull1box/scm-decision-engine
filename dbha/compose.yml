@@ -1,0 +1,118 @@
+# Overlay on ci/bluegreen.yml and ha/compose.yml. Relative paths start under ci/.
+name: stockpulse-dbha
+networks:
+  default: !override {}
+  db:
+    internal: true
+volumes:
+  etcd1: {}
+  etcd2: {}
+  etcd3: {}
+  pg1: {}
+  pg2: {}
+  pg3: {}
+x-etcd: &etcd
+  image: quay.io/coreos/etcd:v3.5.21@sha256:a3ccd299377af4b9968d8cbaaf9722fe354297f11908f74a846075e1e5f4ee89
+  networks: [db]
+  entrypoint: [/usr/local/bin/etcd]
+  healthcheck:
+    test: [CMD, /usr/local/bin/etcdctl, endpoint, health]
+    interval: 4s
+    timeout: 3s
+    retries: 20
+x-etcd-env: &etcd-env
+  ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+  ETCD_INITIAL_CLUSTER_TOKEN: stockpulse-dbha
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_DATA_DIR: /data
+  ETCD_AUTO_COMPACTION_RETENTION: "1"
+x-pg: &pg
+  image: stockpulse-patroni:demo
+  pull_policy: never
+  networks: [db]
+  depends_on:
+    etcd1: {condition: service_healthy}
+    etcd2: {condition: service_healthy}
+    etcd3: {condition: service_healthy}
+x-secrets: &secrets
+  PATRONI_SUPERUSER_PASSWORD: ${DBHA_ADMIN:?}
+  PATRONI_REPLICATION_PASSWORD: ${DBHA_REPL:?}
+  PATRONI_RESTAPI_USERNAME: controller
+  PATRONI_RESTAPI_PASSWORD: ${DBHA_REST:?}
+x-dburl: &dburl
+  DATABASE_URL: postgresql://pulse:${PULSE_DB_PASS:?}@writer:5432/pulse
+services:
+  etcd1:
+    <<: *etcd
+    volumes: ["etcd1:/data"]
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd1
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380
+  pg1:
+    <<: *pg
+    build: ../dbha
+    volumes: ["pg1:/var/lib/postgresql/data"]
+    environment:
+      <<: *secrets
+      PATRONI_NAME: pg1
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg1:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg1:8008
+  etcd2:
+    <<: *etcd
+    volumes: ["etcd2:/data"]
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd2
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380
+  pg2:
+    <<: *pg
+    volumes: ["pg2:/var/lib/postgresql/data"]
+    environment:
+      <<: *secrets
+      PATRONI_NAME: pg2
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg2:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg2:8008
+  etcd3:
+    <<: *etcd
+    volumes: ["etcd3:/data"]
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd3
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
+  pg3:
+    <<: *pg
+    volumes: ["pg3:/var/lib/postgresql/data"]
+    environment:
+      <<: *secrets
+      PATRONI_NAME: pg3
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg3:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg3:8008
+  writer:
+    image: haproxy:3.0-alpine@sha256:489db2663e3a946abc1d5807a7520beea025f194ff0611041db798d469b4f198
+    networks: [db, default]
+    volumes: ["../dbha/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+  probe:
+    image: stockpulse-patroni:demo
+    pull_policy: never
+    networks: [db, default]
+    entrypoint: [sleep, infinity]
+    environment:
+      DBHA_ADMIN: ${DBHA_ADMIN:?}
+      PULSE_DB_PASS: ${PULSE_DB_PASS:?}
+      PULSE_PLANNER: ${PULSE_PLANNER:?}
+      PULSE_BUYER: ${PULSE_BUYER:?}
+  blue-api:
+    environment: *dburl
+  green-api:
+    environment: *dburl
+  bg-edge:
+    ports: !override ["127.0.0.1:54800:8000", "127.0.0.1:54850:8501"]
+  lab:
+    build: ../ha
+    image: stockpulse-dbha-guests:demo
+    ports: !override ["127.0.0.1:54801:8000", "127.0.0.1:54851:8501"]
