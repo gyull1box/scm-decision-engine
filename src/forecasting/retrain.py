@@ -225,7 +225,7 @@ def run(dsn, store=tracking.DEFAULT_STORE, *, cutoff=None, rollback=False, boots
         if not dsn or cutoff.utcoffset() is None or cutoff > datetime.now(timezone.utc):
             raise ValueError("invalid_config")
         store = Path(store).resolve()
-        registry = store.as_uri()
+        registry = os.getenv("SCM_MLFLOW_URI") or store.as_uri()
         with psycopg.connect(dsn, row_factory=dict_row, autocommit=True, connect_timeout=5) as db:
             if not db.execute("SELECT pg_try_advisory_lock(hashtextextended(%s,0)) AS ok",
                               ("retrain/" + registry,)).fetchone()["ok"]:

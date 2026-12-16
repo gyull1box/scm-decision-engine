@@ -1,0 +1,17 @@
+*
+!requirements-*.txt
+!src/
+!src/**
+!dashboard/
+!dashboard/**
+!.streamlit/
+!.streamlit/config.toml
+!sql/
+!sql/*.sql
+!docs/
+!docs/replenishment-results.json
+!tests/
+!tests/test*.py
+!tests/*.sql
+**/__pycache__/
+**/*.pyc

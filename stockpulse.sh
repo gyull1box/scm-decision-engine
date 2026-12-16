@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+mkdir -p .local
+envfile=.local/stockpulse.env
+if [[ ! -e "$envfile" ]]; then
+  (set -C
+   for name in PULSE_DB_PASS PULSE_BUYER PULSE_PLANNER; do
+     printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
+   done > "$envfile")
+fi
+compose=(docker compose --env-file "$envfile" -f docker-compose.yml)
+case "${1:-up}" in
+  up)
+    # Restrict the build context before crossing the Windows/WSL filesystem boundary.
+    tar -cf - Dockerfile .dockerignore requirements-*.txt src sql dashboard .streamlit \
+      docs/replenishment-results.json tests | docker build -t stockpulse:local -
+    "${compose[@]}" up --no-build -d --wait --wait-timeout 600
+    if [[ "${SCM_DEMO:-1}" == 1 ]]; then
+      "${compose[@]}" exec -T api python -m pytest -q -p no:cacheprovider tests/compose_smoke.py
+    fi
+    "${compose[@]}" ps
+    printf 'Dashboard http://127.0.0.1:%s\nAPI http://127.0.0.1:%s/docs\nMLflow http://127.0.0.1:%s\n' "${UI_PORT:-58501}" "${API_PORT:-58000}" "${MLFLOW_PORT:-55000}"
+    ;;
+  test) "${compose[@]}" exec -T api python -m pytest -q -p no:cacheprovider tests/compose_smoke.py ;;
+  *) "${compose[@]}" "$@" ;;
+esac

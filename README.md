@@ -2,6 +2,8 @@
 
 ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰할 수 있는 마감만 예측 입력으로 전달한다. 최종 목표는 불확실한 수요와 조달 기간을 반영한 발주로 납기 준수율과 재고 비용의 균형을 찾는 것이다.
 
+**통합 데모** · Docker Engine과 Compose v2를 준비하고 Windows의 WSL Ubuntu 환경에서 [StockPulse.cmd](StockPulse.cmd)를 더블클릭한다. Linux에서는 저장소 루트에서 `bash stockpulse.sh`를 실행한다. 기동 검사 후 [대시보드](http://127.0.0.1:58501) · [FastAPI](http://127.0.0.1:58000/docs) · [MLflow](http://127.0.0.1:55000)를 연다. [운영 및 검증 절차](docs/compose.md)
+
 | 단계 | 산출물 | 검증 기준 |
 |---|---|---|
 | 01 시스템 설계 | [아키텍처와 승인 시퀀스](docs/architecture.md) | 배치·근실시간 경계, 재처리, 권한, 비용 평가 조건 |
@@ -18,8 +20,9 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 11 현업 대시보드 | [Streamlit](dashboard/app.py), [실행 및 화면 검증](docs/dashboard.md) | 수요 구간·알림·정책 KPI·보고서, 결정 이력, 연결 장애 시 쓰기 차단 |
 | 12 드리프트 | [Evidently](src/monitoring/drift.py), [검출·주입·화면 검증](docs/drift.md) | 재고 분포, D+1 잔차와 MAE, LangGraph 검토 의견 및 알림 |
 | 13 자동 재학습 | [워커](src/forecasting/retrain.py), [운영 절차와 검증](docs/retraining.md) | 드리프트·결정 이력, 동일 시점 성능 비교, MLflow 승격과 롤백 |
+| 14 통합 기동 | [Docker Compose](docker-compose.yml), [검증 기록](docs/compose.md) | 6개 서비스 헬스체크, 모델 등록·승격, 장애 복구와 영속성 |
 
-데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 예측과 발주 최적화 검증은 Python과 pytest를 사용한다. LangGraph가 급증을 분석하고 FastAPI가 검토 결정을 저장한다. ERP 송신 워커, 대시보드, Compose는 후속 단계다.
+데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. LangGraph가 급증을 분석하고 FastAPI가 검토 결정을 저장한다. 통합 데모는 합성 데이터를 사용하며 ERP 발주 요청을 Outbox까지만 기록한다.
 
 ## 1. 원본 없이 회귀 테스트 실행
 

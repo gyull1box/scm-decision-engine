@@ -46,15 +46,18 @@ def connect(store):
     os.environ.setdefault("MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR", "false")
     os.environ.setdefault("MLFLOW_ENABLE_TELEMETRY", "false")
     import mlflow
-    store.mkdir(parents=True, exist_ok=True)
-    uri = "sqlite:///" + (store / "mlflow.db").resolve().as_posix()
+    remote = os.getenv("SCM_MLFLOW_URI")
+    if not remote:
+        store.mkdir(parents=True, exist_ok=True)
+    uri = remote or "sqlite:///" + (store / "mlflow.db").resolve().as_posix()
     mlflow.set_tracking_uri(uri)
     mlflow.set_registry_uri(uri)
     client = mlflow.MlflowClient()
     experiment = client.get_experiment_by_name("StockPulse")
     if experiment:
         return client, experiment.experiment_id
-    return client, client.create_experiment("StockPulse", artifact_location=(store / "artifacts").as_uri())
+    location = None if remote else (store / "artifacts").as_uri()
+    return client, client.create_experiment("StockPulse", artifact_location=location)
 
 
 def predict_registered(row, model_version, store=DEFAULT_STORE):

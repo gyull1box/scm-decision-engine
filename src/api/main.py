@@ -65,6 +65,15 @@ def transaction():
 app = FastAPI(title="StockPulse Approval API", version="1.0")
 
 
+@app.get("/health/ready")
+def ready():
+    with transaction() as db:
+        db.execute("SELECT 1 FROM ops.proposal_history LIMIT 1")
+        db.execute("SELECT 1 FROM ops.copilot_case LIMIT 1")
+        db.execute("SELECT 1 FROM checkpoints LIMIT 1")
+    return {"status": "ready"}
+
+
 @app.post("/monitor/drift", dependencies=[Depends(require("planner"))])
 def check_drift(body: approval.Create):
     from src.monitoring.drift import monitor

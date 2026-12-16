@@ -1,0 +1,111 @@
+name: stockpulse
+x-app: &app
+  image: stockpulse:local
+  pull_policy: never
+  restart: unless-stopped
+  init: true
+x-db: &db
+  DATABASE_URL: postgresql://pulse:${PULSE_DB_PASS:?run stockpulse.sh}@postgres:5432/pulse
+x-worker: &worker
+  <<: *db
+  SCM_MLFLOW_URI: http://mlflow:5000
+  MLFLOW_HTTP_REQUEST_TIMEOUT: "15"
+  MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
+  POLL_SECONDS: "${POLL_SECONDS:-300}"
+x-health: &probe
+  interval: 10s
+  timeout: 5s
+  start_period: 30s
+  retries: 5
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pulse
+      POSTGRES_DB: pulse
+      POSTGRES_PASSWORD: ${PULSE_DB_PASS:?run stockpulse.sh}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      <<: *probe
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, pulse, -d, pulse]
+  init:
+    <<: *app
+    build: .
+    restart: "no"
+    environment: *db
+    command: [python, -m, src.runtime, init]
+    depends_on:
+      postgres: {condition: service_healthy}
+  mlflow:
+    <<: *app
+    environment:
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    command: [mlflow, server, --host, 0.0.0.0, --port, "5000", --workers, "1",
+              --backend-store-uri, "sqlite:////registry/mlflow.db",
+              --artifacts-destination, /registry/artifacts,
+              --allowed-hosts, "mlflow:5000,localhost:*,127.0.0.1:*"]
+    ports: ["127.0.0.1:${MLFLOW_PORT:-55000}:5000"]
+    volumes: [registry:/registry]
+    healthcheck:
+      <<: *probe
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health',timeout=3)"]
+  api:
+    <<: *app
+    environment:
+      <<: *db
+      SCM_API_USERS: '{"${PULSE_PLANNER:?run stockpulse.sh}":{"actor":"batch","role":"planner"},"${PULSE_BUYER:?run stockpulse.sh}":{"actor":"buyer","role":"approver"}}'
+    command: [python, -m, uvicorn, src.api.main:app, --host, 0.0.0.0, --port, "8000"]
+    ports: ["127.0.0.1:${API_PORT:-58000}:8000"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      <<: *probe
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready',timeout=3)"]
+  dashboard:
+    <<: *app
+    environment:
+      SCM_API_URL: http://api:8000
+      SCM_DASHBOARD_TOKEN: ${PULSE_BUYER:?run stockpulse.sh}
+    command: [python, -m, streamlit, run, dashboard/app.py, --server.address=0.0.0.0, --server.headless=true]
+    ports: ["127.0.0.1:${UI_PORT:-58501}:8501"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health',timeout=3)"]
+  seed:
+    <<: *app
+    restart: "no"
+    environment:
+      <<: *worker
+      SCM_DEMO: "${SCM_DEMO:-1}"
+      SCM_DEMO_PLANNER: ${PULSE_PLANNER:?run stockpulse.sh}
+    command: [python, -m, src.runtime, seed]
+    depends_on:
+      api: {condition: service_healthy}
+      mlflow: {condition: service_healthy}
+  drift:
+    <<: *app
+    environment: *worker
+    command: [python, -m, src.runtime, drift]
+    depends_on:
+      seed: {condition: service_completed_successfully}
+    healthcheck:
+      <<: *probe
+      start_period: 180s
+      test: [CMD, python, -m, src.runtime, health]
+  retrain:
+    <<: *app
+    environment: *worker
+    command: [python, -m, src.runtime, retrain]
+    depends_on:
+      drift: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      start_period: 240s
+      test: [CMD, python, -m, src.runtime, health]
+volumes:
+  pgdata:
+  registry:
