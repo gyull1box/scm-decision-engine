@@ -99,6 +99,8 @@ flowchart LR
 
 [첫 통합 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49715010060)에서 API 복구 후에도 PostgreSQL 컨테이너가 4초 시점에 `starting` 상태여서 Release gate가 게시 경로를 차단했다. 권고 4건과 재학습 작업 1건은 보존됐고 장애 전후 통합 테스트도 각각 3개씩 통과했다. API 응답과 Docker 검사 주기의 차이를 고려해 복구 후 최대 90초 동안 상태를 재확인한다. 제한 시간 내에 정상화되지 않으면 실패한다.
 
+[후속 모니터링 테스트](https://github.com/gyull1box/scm-decision-engine/actions/runs/49735598410/attempts/1)에서는 DB와 드리프트 워커를 함께 재시작할 때 Compose가 API를 `unhealthy`로 판정했다. 약 3.2초 후 정상 상태가 확인됐다. [장애 테스트](tests/monitor_outage.sh)는 이제 DB를 먼저 시작하고 최대 90초 안에 Docker의 API 상태가 `healthy`이고 준비 상태 응답이 HTTP 200일 때만 워커를 시작한다.
+
 ## 온프렘 자동 배포와 API 장애 검증
 
 **[2026-12-16 전체 CI/CD 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055)에서 6개 작업이 모두 통과했다.** 커밋 `32e8cb3`을 빌드한 뒤 검증한 이미지를 재빌드 없이 GHCR에 게시하고, WSL Ubuntu의 일회성 Self-hosted Runner로 배포했다. 전체 실행은 15분 25초, 온프렘 작업은 4분 23초가 걸렸다.

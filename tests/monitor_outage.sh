@@ -19,16 +19,34 @@ wait_alert() {
   echo "Missing $1 $2" >&2
   return 1
 }
+restore_services() {
+  # Compose checks the API dependency immediately when starting drift.
+  # Wait for the next Docker probe after PostgreSQL accepts requests again.
+  "${compose[@]}" start postgres || return 1
+  local api_id deadline
+  api_id=$("${compose[@]}" ps -q api) || return 1
+  deadline=$((SECONDS + 90))
+  while (( SECONDS < deadline )); do
+    if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$api_id")" == healthy ]] &&
+       [[ "$(ready)" == 200 ]]; then
+      "${compose[@]}" start drift
+      return
+    fi
+    sleep 2
+  done
+  echo "API did not recover after PostgreSQL restart" >&2
+  return 1
+}
 [[ "$(ready)" == 200 ]]
-trap '"${compose[@]}" start postgres drift' EXIT
+trap restore_services EXIT
 "${compose[@]}" stop drift postgres
 [[ "$(ready)" == 503 ]]
 echo "readiness 503"
 wait_alert firing DatabaseUnavailable api
 wait_alert firing TargetDown drift
 if [[ "${CHECK_GRAFANA:-0}" == 1 ]]; then python ci/grafana.py outage; fi
-"${compose[@]}" start postgres drift
 trap - EXIT
+restore_services
 wait_alert resolved DatabaseUnavailable api
 wait_alert resolved TargetDown drift
 [[ "$(ready)" == 200 ]]
