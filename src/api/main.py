@@ -93,4 +93,36 @@ def get_proposal(pid: ProposalId):
 def decision(pid: ProposalId, body: approval.Decision, key: Key, version: Version,
              actor: str = Depends(require("approver"))):
     with transaction() as db:
-        return approval.decide(db, pid, body, actor, key, int(version[1:-1]))
+        saved = approval.decide(db, pid, body, actor, key, int(version[1:-1]))
+    # The decision and PO outbox have committed. A checkpoint failure must not undo them.
+    try:
+        with transaction() as db:
+            if not db.execute("SELECT to_regclass('ops.copilot_case') AS t").fetchone()["t"]:
+                return saved
+            case = db.execute("SELECT thread_id FROM ops.copilot_case WHERE proposal_id=%s",
+                              (pid,)).fetchone()
+        if case:
+            from src.agent.workflow import execute
+            state = execute(case["thread_id"], resume=True)
+            saved["copilot"] = {"thread_id": case["thread_id"], "status": state["status"]}
+    except Exception:
+        saved["copilot"] = {"status": "RESUME_PENDING"}
+    return saved
+
+
+@app.post("/copilot")
+def start_copilot(body: approval.Create, key: Key, actor: str = Depends(require("planner"))):
+    from src.agent.workflow import execute
+    return execute(key, create=body, actor=actor)
+
+
+@app.get("/copilot/{thread_id}", dependencies=[Depends(principal)])
+def copilot_status(thread_id: UUID):
+    from src.agent.workflow import execute
+    return execute(thread_id)
+
+
+@app.post("/copilot/{thread_id}/resume", dependencies=[Depends(principal)])
+def resume_copilot(thread_id: UUID):
+    from src.agent.workflow import execute
+    return execute(thread_id, resume=True)
