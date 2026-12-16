@@ -5,6 +5,11 @@ on:
       candidate:
         type: string
         required: true
+      baseline:
+        description: Host-approved baseline for the optional API stop drill
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
     inputs:
       candidate:

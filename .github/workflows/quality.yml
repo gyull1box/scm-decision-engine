@@ -17,6 +17,10 @@ on:
         description: Deploy after successful publication and hosted rollback drill (requires previous_digest and prepared runner)
         type: boolean
         default: false
+      onprem_drill:
+        description: Stop the candidate API on the isolated demo host, verify automatic rollback, then redeploy (requires onprem)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -237,3 +241,4 @@ jobs:
     uses: ./.github/workflows/onprem.yml
     with:
       candidate: ${{ needs.publish.outputs.digest }}
+      baseline: ${{ inputs.onprem_drill && inputs.previous_digest || '' }}
