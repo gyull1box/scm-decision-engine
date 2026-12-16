@@ -99,6 +99,23 @@ flowchart LR
 
 [첫 통합 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49715010060)에서 API 복구 후에도 PostgreSQL 컨테이너가 4초 시점에 `starting` 상태여서 Release gate가 게시 경로를 차단했다. 권고 4건과 재학습 작업 1건은 보존됐고 장애 전후 통합 테스트도 각각 3개씩 통과했다. API 응답과 Docker 검사 주기의 차이를 고려해 복구 후 최대 90초 동안 상태를 재확인한다. 제한 시간 내에 정상화되지 않으면 실패한다.
 
+## 온프렘 자동 배포와 API 장애 검증
+
+**배포 중 API가 멈추면 어떤 버전이 남을까?** GitHub Actions의 일회성 Self-hosted Runner와 WSL Ubuntu의 Docker 호스트에서 후보 API를 실제로 중지했다. 배포 코드가 중지를 감지해 캐시된 기준 이미지로 자동 복구했다. 복구가 검증된 뒤 훈련 절차에서만 후보를 다시 배포했다.
+
+| 2026-12-16 실행 순서 | 실제 관측 결과 |
+|---|---|
+| GHCR 기준 이미지 `e3fa4a4` 기동 | 서비스 10/10 정상, 스모크 테스트 3/3 통과 |
+| 후보 `e385172` 기동 후 API 중지 | 후보 이미지와 `exited` 상태 확인, 배포 확정 중단 |
+| 자동 롤백 | `e3fa4a4` 복구, 서비스 10/10 정상, 스모크 테스트 3/3 통과 |
+| 장애 없이 재배포 | `e385172` 적용, 앱 이미지 ID 6개 일치, 서비스 10/10 정상, 스모크 테스트 3/3 통과 |
+
+PostgreSQL 컨테이너 ID와 발주 권고 4건·재학습 작업 1건의 해시가 유지됐다. [온프렘 실행 전체](https://github.com/gyull1box/scm-decision-engine/actions/runs/49730346067/job/153194720467)는 11분 40초가 걸렸다. [배포 코드 CI](https://github.com/gyull1box/scm-decision-engine/actions/runs/49730186542)에서 pytest 222개와 데이터·Compose 품질 게이트가 통과했다.
+
+**운영 방식** · main의 [게시 워크플로](.github/workflows/quality.yml)에서 온프렘 배포를 선택하면 호스팅 러너의 롤백 검증 후 [온프렘 작업](.github/workflows/onprem.yml)이 이어진다. 공개 저장소라서 호스트에서 배포할 다이제스트를 한 번 승인한다. 러너에는 Docker 소켓을 연결하지 않는다. 배포 중 검증 실패 시 자동 복구를 시도하고 작업은 실패로 남긴다.
+
+이번 실증에서는 기존 품질 게이트를 통과한 GHCR 이미지 두 개로 온프렘 작업을 직접 실행했다. 합성 데이터 전용 환경이며, 배포 종료 후의 장애와 DB 마이그레이션은 자동 롤백 범위에 포함되지 않는다. [러너 등록과 장애 재현 가이드](docs/onprem.md) · [호스트 코드](ci/onprem.py)
+
 ## 단계별 구현과 재현 자료
 
 | 단계 | 산출물 | 검증 기준 |
