@@ -22,8 +22,9 @@ unset gh_token
 ```
 
 ```bash
-read -rp "Previous digest: " previous
-read -rp "Candidate digest: " candidate
+# 2026-12-16에 검증한 기준 버전 e3fa4a4와 후보 e385172
+previous=sha256:83ac9c31b4a15cf87ea3524da881ffbff329f1449b1e9c7a2337685c31fe2e5a
+candidate=sha256:38e72138cb3100b7f9b2266c49cdd5880abdc06fbfd0fd80cfdfe86362932657
 python3 -m ci.release deploy "$previous"
 python3 -m ci.release deploy "$candidate"
 python3 -m ci.release status

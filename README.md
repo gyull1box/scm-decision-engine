@@ -81,6 +81,8 @@ flowchart LR
 
 ## GHCR 이미지 게시와 롤백
 
+**실측 결과** · [기준 이미지 게시](https://github.com/gyull1box/scm-decision-engine/actions/runs/49725364162) 후 [후보 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49726462066)에서 pytest 214개와 데이터·컨테이너 품질 게이트를 통과했다. [Compose 실행 로그](https://github.com/gyull1box/scm-decision-engine/actions/runs/49726462066/job/153185581550)에서 `e3fa4a4 → e385172 → e3fa4a4` 세 단계 모두 서비스 10개가 정상이고 스모크 테스트가 각각 3개씩 통과했다. 이전 이미지 활성화부터 복구 검증 완료까지 약 25초가 걸렸다. PostgreSQL 컨테이너 ID와 발주 권고 4건, 재학습 작업 1건의 해시는 유지됐다.
+
 **어떤 버전이 실행 중인지 어떻게 확인할까?** [게시 워크플로](.github/workflows/quality.yml)는 품질 게이트를 통과한 Docker 아카이브의 이미지 ID를 확인하고 재빌드 없이 `ghcr.io/gyull1box/scm-decision-engine:sha-<commit>`에 게시한다. Compose는 레지스트리 다이제스트로 이미지를 고정한다. 게시 작업에만 패키지 쓰기 권한이 있다.
 
 | 단계 | 검증 기준 |
@@ -93,7 +95,9 @@ flowchart LR
 
 교체 실패 시 이전 이미지를 자동으로 재기동하고 실패 상태를 반환한다. 이 검증은 격리된 데모의 앱 버전을 전환한다. 운영 서버, DB 스키마, MLflow 모델 별칭은 별도 관리한다.
 
-**장애 복구 검증 사례** · [첫 통합 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49715010060)에서 API 복구 후에도 PostgreSQL 컨테이너가 4초 시점에 `starting` 상태여서 Release gate가 게시 경로를 차단했다. 권고 4건과 재학습 작업 1건은 보존됐고 장애 전후 통합 테스트도 각각 3개씩 통과했다. API 응답과 Docker 검사 주기의 차이를 고려해 복구 후 최대 90초 동안 상태를 재확인한다. 제한 시간 내에 정상화되지 않으면 실패한다.
+### 이전 CI에서 발견한 장애 복구 판정 오류
+
+[첫 통합 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49715010060)에서 API 복구 후에도 PostgreSQL 컨테이너가 4초 시점에 `starting` 상태여서 Release gate가 게시 경로를 차단했다. 권고 4건과 재학습 작업 1건은 보존됐고 장애 전후 통합 테스트도 각각 3개씩 통과했다. API 응답과 Docker 검사 주기의 차이를 고려해 복구 후 최대 90초 동안 상태를 재확인한다. 제한 시간 내에 정상화되지 않으면 실패한다.
 
 ## 단계별 구현과 재현 자료
 
