@@ -1,0 +1,31 @@
+name: StockPulse data quality
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: stockpulse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:local_ci_only@127.0.0.1:5432/stockpulse_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: psql -X "$DATABASE_URL" -f tests/verify.sql
+      - run: python -m pip install -r requirements-dq.txt
+      - run: python -m src.data_quality.check 2017-01-06
+      - name: Missing close must fail
+        run: |
+          if python -m src.data_quality.check 2017-01-08; then exit 1; fi

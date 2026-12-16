@@ -1,0 +1,6 @@
+.local/
+.venv/
+.pytest_cache/
+.env
+*.csv
+__pycache__/
