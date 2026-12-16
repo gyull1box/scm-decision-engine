@@ -1,2 +1,4 @@
 *.sh text eol=lf
 *.cmd text eol=crlf
+ha/init text eol=lf
+ha/keepalived.conf text eol=lf

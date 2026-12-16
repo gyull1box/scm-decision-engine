@@ -1,0 +1,22 @@
+guest-11 BOOT 11 7e2b7c92-c443-4f13-b887-2990c1371a58
+guest-11 SYNC     add_header X-SP-Route green always;
+guest-11 Wed Dec 16 07:29:13 2026: VRRP_Script(check_nginx) succeeded
+guest-11 Wed Dec 16 07:29:13 2026: (STOCKPULSE) Entering BACKUP STATE
+guest-11 Wed Dec 16 07:29:16 2026: (STOCKPULSE) Entering MASTER STATE
+guest-11 NGINX_STOPPED
+guest-11 Wed Dec 16 07:29:26 2026: VRRP_Script(check_nginx) failed (exited with status 1)
+guest-11 Wed Dec 16 07:29:26 2026: (STOCKPULSE) Entering FAULT STATE
+guest-11 NGINX_STARTED
+guest-11 Wed Dec 16 07:29:37 2026: VRRP_Script(check_nginx) succeeded
+guest-11 Wed Dec 16 07:29:37 2026: (STOCKPULSE) Entering BACKUP STATE
+guest-11 Wed Dec 16 07:29:47 2026: (STOCKPULSE) Entering MASTER STATE
+guest-12 BOOT 12 926b3a98-1732-4102-932f-08789ea0df11
+guest-12 SYNC     add_header X-SP-Route green always;
+guest-12 Wed Dec 16 07:29:13 2026: VRRP_Script(check_nginx) succeeded
+guest-12 Wed Dec 16 07:29:13 2026: (STOCKPULSE) Entering BACKUP STATE
+guest-12 Wed Dec 16 07:29:26 2026: (STOCKPULSE) Entering MASTER STATE
+guest-12 BOOT 12 8baa6e70-5364-4217-92e4-b18aface4df3
+guest-12 SYNC     add_header X-SP-Route green always;
+guest-12 Wed Dec 16 07:30:05 2026: VRRP_Script(check_nginx) succeeded
+guest-12 Wed Dec 16 07:30:05 2026: (STOCKPULSE) Entering BACKUP STATE
+guest-13 BOOT 13 0b656f65-9560-4a73-96d6-e125589d9524

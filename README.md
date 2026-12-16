@@ -125,6 +125,27 @@ flowchart LR
 
 [Streamlit](http://127.0.0.1:52850) · [API](http://127.0.0.1:52800/docs) · [재현 및 수동 복구](docs/bluegreen.md) · [Nginx 설정](ci/edge.conf.template) · [배포 코드](ci/bluegreen.py)
 
+## Nginx와 Keepalived로 프록시 장애 복구
+
+**활성 Nginx 프로세스를 종료했을 때 API는 1.752초, 활성 Linux 게스트를 강제 종료했을 때는 3.498초 후 대기 노드에서 첫 정상 응답을 받았다.** 두 장애 모두 요청 실패가 발생했다. 앞선 Blue-Green 실험은 앱 버전 교체를, 이번 실험은 트래픽을 받는 프록시 자체의 장애를 검증한다.
+
+WSL에서 독립 커널을 가진 QEMU 게스트 3대를 실행했다. 프록시 2대가 Keepalived와 VRRP로 VIP `192.168.77.100`을 공유한다. 클라이언트 게스트는 같은 VIP로 계속 요청한다. 두 프록시가 기존 Blue-Green 설정을 읽고 **Green → Blue → Green** 전환을 따라가는 것도 확인했다.
+
+| 2026-12-16 로컬 장애 주입 | 확인 경로 | 실패 / 요청 | 첫 복구 응답 | 최대 성공 응답 간격 |
+|---|---|---:|---:|---:|
+| Nginx 강제 종료 · edge-11 → edge-12 | API 준비 상태 | 7 / 60 | 1.752초 | 1.645초 |
+| Nginx 강제 종료 · edge-11 → edge-12 | Streamlit 상태 | 7 / 60 | 1.750초 | 1.640초 |
+| VM 강제 종료 · edge-12 → edge-11 | API 준비 상태 | 16 / 60 | 3.498초 | 3.559초 |
+| VM 강제 종료 · edge-12 → edge-11 | Streamlit 상태 | 15 / 60 | 3.187초 | 3.245초 |
+
+각 경로를 200ms 간격으로 호출했다. 복구 시간은 장애 명령부터 상대 프록시가 처리한 첫 정상 응답이 완료될 때까지다. 장애 후 복귀한 노드는 VIP를 다시 가져오지 않고 대기했다. [240건의 요청 기록](docs/ha-requests.tsv)과 [VRRP 상태 및 부팅 ID](docs/ha-vrrp.log.txt)로 인계와 재부팅을 확인할 수 있다.
+
+[GitHub Actions의 독립 재현](https://github.com/gyull1box/scm-decision-engine/actions/runs/49744188610)에서도 두 장애 전환이 성공했다. API 복구 시간은 Nginx 종료 후 1.336초, VM 종료 후 2.698초였다. [전체 CI](https://github.com/gyull1box/scm-decision-engine/actions/runs/49744154221)에서는 pytest 233개와 데이터·컨테이너 품질 게이트를 통과했다.
+
+**검증 범위** · 환경별로 한 호스트 안의 가상 머신을 사용했다. 실제 물리 서버 장애, DB 이중화, 기존 WebSocket 세션, 발주 쓰기 가용성은 검증하지 않았다. Streamlit 내부 API 호출은 기존 단일 `bg-edge`에 의존한다.
+
+[VIP 경유 API](http://127.0.0.1:53800/health/ready) · [Streamlit](http://127.0.0.1:53850) · [구성·측정 방법과 재현 명령](docs/ha.md) · [장애 주입 워크플로](.github/workflows/ha.yml)
+
 ## 온프렘 자동 배포와 API 장애 검증
 
 **[2026-12-16 전체 CI/CD 실행](https://github.com/gyull1box/scm-decision-engine/actions/runs/49733146055)에서 6개 작업이 모두 통과했다.** 커밋 `32e8cb3`을 빌드한 뒤 검증한 이미지를 재빌드 없이 GHCR에 게시하고, WSL Ubuntu의 일회성 Self-hosted Runner로 배포했다. 전체 실행은 15분 25초, 온프렘 작업은 4분 23초가 걸렸다.
