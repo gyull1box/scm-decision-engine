@@ -1,0 +1,27 @@
+name: stockpulse-ha
+services:
+  lab:
+    build: .
+    image: stockpulse-ha:lab
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    mem_limit: 1400m
+    pids_limit: 160
+    ports:
+      - "127.0.0.1:53800:8000"
+      - "127.0.0.1:53850:8501"
+    volumes:
+      - ${HA_CONF:-/opt/stockpulse-onprem/.local/stockpulse-release/bluegreen/ha}:/slots:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8000/health/ready"]
+      interval: 5s
+      timeout: 4s
+      start_period: 120s
+      retries: 3
+networks:
+  default:
+    external: true
+    name: stockpulse-release_default

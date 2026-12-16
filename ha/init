@@ -1,0 +1,70 @@
+#!/bin/sh
+export PATH=/bin:/usr/bin:/sbin:/usr/sbin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /var/cache/nginx /var/log/nginx /var/run /var/lib/nginx /var/lib/keepalived /run/keepalived
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+ln -s /proc/self/fd/2 /dev/stderr
+awk '/^insmod/ && !seen[$2]++ {print $2}' /drivers | while read -r driver; do insmod "$driver"; done
+id=$(sed -n 's/.*node=\([0-9]*\).*/\1/p' /proc/cmdline)
+ip link set lo up
+for dev in eth0 eth1; do
+    case "$(cat /sys/class/net/$dev/address)" in
+        *:aa:*) ip link set "$dev" name lan ;;
+        *) ip link set "$dev" name app ;;
+    esac
+done
+ip link set lan name eth0
+ip addr add 192.168.77.$id/24 dev eth0
+ip link set eth0 up
+ip addr add 10.0.2.15/24 dev app
+ip link set app up
+ip route add default via 10.0.2.2
+echo "BOOT $id $(cat /proc/sys/kernel/random/boot_id)"
+if [ "$id" = 13 ]; then
+    for port in 8000 8501; do
+        socat TCP-LISTEN:$port,reuseaddr,fork TCP:192.168.77.100:$port,connect-timeout=2 &
+    done
+    echo CLIENT_READY
+    while :; do sleep 60; done
+fi
+sed -e "s/@ID/$id/g" -e "s/@PEER/$((23-id))/g" -e "s/@PRIORITY/$((260-10*id))/g" /keepalived.conf >/run/keepalived.conf
+cat >/etc/nginx/nginx.conf <<'EOF'
+worker_processes 1;
+error_log /dev/stderr warn;
+pid /run/nginx.pid;
+events {worker_connections 512;}
+http {
+    access_log off;
+    server { listen 127.0.0.1:8090; location /live { return 200; } }
+    include /run/slots.conf;
+}
+EOF
+sync_config() {
+    wget -q -T 2 -O /run/next http://10.0.2.2:9101/slots || return 1
+    sed -i "s/@NODE/edge-$id/g" /run/next
+    cmp -s /run/next /run/slots.conf && return 0
+    cp /run/slots.conf /run/last 2>/dev/null
+    mv /run/next /run/slots.conf
+    if nginx -t; then
+        if [ -s /run/nginx.pid ]; then nginx -s reload; fi
+        echo "SYNC $(grep -m1 X-SP-Route /run/slots.conf)"
+    else
+        mv /run/last /run/slots.conf
+        return 1
+    fi
+}
+until sync_config; do sleep 1; done
+nginx
+keepalived -n -l -P -f /run/keepalived.conf &
+echo EDGE_READY
+while :; do
+    if read -r -t 1 cmd; then
+        case "$cmd" in
+            stop) killall -9 nginx; rm -f /run/nginx.pid; echo NGINX_STOPPED ;;
+            start) nginx && echo NGINX_STARTED ;;
+        esac
+    fi
+    sync_config
+done

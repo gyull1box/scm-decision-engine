@@ -28,6 +28,16 @@ def config(primary, backup=None):
     return result
 
 
+def publish_route(text, directory=ROOT / "ha"):
+    """Expose only the validated, credential-free proxy settings to the HA guests."""
+    directory.mkdir(exist_ok=True)
+    directory.chmod(0o755)
+    temp = directory / "next.tmp"
+    temp.write_text(text)
+    temp.chmod(0o644)
+    temp.replace(directory / "default.conf")
+
+
 def summarize(rows):
     ok = [row for row in rows if row["ok"]]
     if len(ok) < 2:
@@ -107,6 +117,7 @@ class Stack:
         self.compose("exec", "-T", "bg-edge", "nginx", "-s", "reload")
         for _ in range(40):
             if all(self.matches(slot, app) for app in PORTS):
+                publish_route(config(slot, backup))
                 return
             time.sleep(0.1)
         raise RuntimeError("Nginx did not reach expected backend")

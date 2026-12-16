@@ -1,0 +1,59 @@
+name: HA failover drill
+on:
+  workflow_dispatch:
+    inputs:
+      blue:
+        type: string
+        required: true
+        default: sha256:4c612ce240a1888ae7b6fb63a53ef69b1b619466dbe81020dc2740ec88165ed0
+      green:
+        type: string
+        required: true
+        default: sha256:b8bd97cfe4fd2214e8be819614011c8cc34c54e7b72dfe32663cf026d9da6190
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  failover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BLUE: ${{ inputs.blue }}
+      GREEN: ${{ inputs.green }}
+      HA_CONF: ${{ github.workspace }}/.local/stockpulse-release/bluegreen/ha
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Boot shared demo and prepare Blue-Green slots
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          python3 -m ci.release deploy "$BLUE"
+          python3 -c 'from ci.bluegreen import rollout; import os; rollout(os.environ["GREEN"], "", [])'
+      - name: Boot isolated Linux guests and test VIP failover
+        run: |
+          docker compose -f ha/compose.yml up --build -d --wait --wait-timeout 240
+          docker compose -f ha/compose.yml exec -T lab python3 -u drill.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Collect guest logs and request timings
+        if: always()
+        run: |
+          mkdir -p evidence
+          docker compose -f ha/compose.yml logs > evidence/host.log
+          for f in node11.log node12.log node13.log stop.json poweroff.json; do
+            docker compose -f ha/compose.yml cp "lab:/tmp/$f" evidence/ || true
+          done
+          for f in evidence/node*.log; do tail -24 "$f"; done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: failover-evidence
+          path: evidence/
+          retention-days: 14
