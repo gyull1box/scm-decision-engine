@@ -1,5 +1,6 @@
 """Digest-pinned Compose deployment for a dedicated StockPulse demo host."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -47,12 +48,25 @@ def image_id(ref):
                       f"{REGISTRY}@{digest(ref)}", capture=True))
 
 
-def activate(ref):
+class InjectedOutage(RuntimeError):
+    """Observed a deliberately stopped API in the isolated rehearsal."""
+
+
+def activate(ref, *, stop_api=False):
     expected = image_id(ref)
     print(f"Activating {REGISTRY}@{ref} image={expected}", flush=True)
     compose(ref, "up", "-d", "--no-build", "--wait", "--wait-timeout", "600")
+    if stop_api:
+        compose(ref, "stop", "api")
     for service in APPS + INFRA:
-        container = compose(ref, "ps", "-q", service, capture=True)
+        container = compose(ref, "ps", "-a", "-q", service, capture=True)
+        if service == "api":
+            status = run("docker", "inspect", "--format", "{{.State.Status}} {{.Image}}",
+                         container, capture=True)
+            if status != f"running {expected}":
+                if stop_api and status == f"exited {expected}":
+                    raise InjectedOutage("Candidate API stopped after readiness")
+                raise RuntimeError("API failed status or image identity check")
         actual, health = run("docker", "inspect", "--format", "{{.Image}} {{.State.Health.Status}}",
                              container, capture=True).split()
         if health != "healthy" or (service in APPS and actual != expected):
@@ -68,9 +82,11 @@ def save(path, state):
     os.replace(temp, path)
 
 
-def switch(path, target=None):
+def switch(path, target=None, *, stop_api=False):
     state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     old = digest(state["current"]) if state else None
+    if stop_api and (not old or not target or target == old):
+        raise ValueError("Fault drill requires a different healthy baseline")
     if target is None:
         if not state.get("previous"):
             raise ValueError("No previous successful deployment")
@@ -83,6 +99,9 @@ def switch(path, target=None):
     if old and target != old:
         image_id(old)  # retain a locally runnable fallback before replacing anything
     try:
+        if stop_api:
+            activate(target, stop_api=True)
+            raise RuntimeError("Fault was not detected")
         activate(target)
         if old != target:
             state = {"current": target, "previous": old}
@@ -96,14 +115,9 @@ def switch(path, target=None):
     return state
 
 
-def main():
+@contextmanager
+def locked(operation):
     import fcntl  # Linux / WSL
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("deploy").add_argument("digest", type=digest)
-    for command in ("status", "rollback", "down"):
-        commands.add_parser(command)
-    args = parser.parse_args()
     os.umask(0o077)
     DIRECTORY.mkdir(parents=True, exist_ok=True)
     path = DIRECTORY / "state.json"
@@ -111,11 +125,22 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         env = DIRECTORY / "demo.env"
         if not env.exists():
-            if path.exists() or args.command != "deploy":
+            if path.exists() or operation not in ("deploy", "drill"):
                 raise ValueError("Missing release environment")
             with env.open("x") as file:
                 for name in ("PULSE_DB_PASS", "PULSE_BUYER", "PULSE_PLANNER"):
                     print(f"{name}={secrets.token_hex(32)}", file=file)
+        yield path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("deploy").add_argument("digest", type=digest)
+    for command in ("status", "rollback", "down"):
+        commands.add_parser(command)
+    args = parser.parse_args()
+    with locked(args.command) as path:
         if args.command in ("deploy", "rollback"):
             switch(path, getattr(args, "digest", None))
         else:

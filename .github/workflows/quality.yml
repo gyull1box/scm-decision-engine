@@ -13,6 +13,10 @@ on:
         description: Previous GHCR sha256 digest for the isolated rollback drill (empty for first publication)
         type: string
         required: false
+      onprem:
+        description: Deploy after successful publication and hosted rollback drill (requires previous_digest and prepared runner)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -224,3 +228,12 @@ jobs:
         run: |
           docker logout ghcr.io
           if [[ -f .local/stockpulse-release/demo.env ]]; then python -m ci.release down; fi
+
+  onprem:
+    needs: [publish, rollback-drill]
+    if: inputs.onprem && github.ref == 'refs/heads/main'
+    permissions:
+      packages: read
+    uses: ./.github/workflows/onprem.yml
+    with:
+      candidate: ${{ needs.publish.outputs.digest }}

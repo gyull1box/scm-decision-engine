@@ -1,0 +1,49 @@
+name: StockPulse on-prem
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Approved GHCR digest
+        type: string
+        required: true
+      baseline:
+        description: Only for isolated API outage drill (previous digest)
+        type: string
+        required: false
+
+permissions:
+  packages: read
+
+concurrency:
+  group: stockpulse-onprem
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'gyull1box/scm-decision-engine' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, stockpulse-onprem]
+    timeout-minutes: 45
+    steps:
+      - name: Request pinned deployment and await host checks
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          BASELINE: ${{ inputs.baseline || '' }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CANDIDATE" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ -z "$BASELINE" || "$BASELINE" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$CANDIDATE" "$BASELINE" "$GITHUB_ACTOR" "$TOKEN" > /tmp/pending
+          unset TOKEN
+          mv /tmp/pending /tmp/request
+          trap 'rm -f /tmp/request' EXIT
+          timeout 2500 bash -c 'until test -f /tmp/outcome; do sleep 2; done'
+          tee -a "$GITHUB_STEP_SUMMARY" < /tmp/outcome
+          grep -qx SUCCESS /tmp/outcome
