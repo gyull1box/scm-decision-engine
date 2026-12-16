@@ -28,7 +28,11 @@ jobs:
         run: |
           psql -X "$DATABASE_URL" -c 'CREATE DATABASE stockpulse_pipeline'
           psql -X "${DATABASE_URL%/*}/stockpulse_pipeline" -f tests/lightgbm_pipeline.sql
-      - run: python -m pip install -r requirements-dq.txt
+      - run: python -m pip install -r requirements-dq.txt -r requirements-test.txt
+      - name: Check weekly forecasts and fallback
+        run: |
+          export PIPELINE_TEST_URL="${DATABASE_URL%/*}/stockpulse_pipeline"
+          python -m pytest -q tests/test_seasonal_naive.py
       - run: python -m src.data_quality.check 2017-01-06
       - name: Missing close must fail
         run: |

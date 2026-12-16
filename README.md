@@ -8,8 +8,9 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 02 데이터 모델 | [ERD와 결함 재현](docs/data-troubleshooting.md), [DDL](sql/01_schema.sql) | 오류 격리, 수량 보존, 미래 정보 배제 |
 | 02 마감·피처 | [정제 SQL](sql/02_close.sql), [피처 SQL](sql/04_features.sql), [GX](src/data_quality/check.py) | 회귀 테스트, 정상 마감 통과 및 누락 차단 |
 | 03 학습용 Feature Mart | [학습·추론 SQL](sql/05_lightgbm.sql), [실행법과 테스트 결과](docs/feature-mart.md) | 28일 다중 시점 입력, 미래 정보 누출 방지, 원천 수량 보존 |
+| 04 주간 기준선 | [Seasonal Naive](src/forecasting/seasonal_naive.py), [백테스트 및 검증 결과](docs/seasonal-naive.md) | 결측 대체, 보류, WMAPE, Pinball Loss |
 
-모델, 솔버, Agent, API, 대시보드, Compose는 후속 단계다. 이번 범위는 PostgreSQL만으로 핵심 예제를 재현할 수 있다.
+데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 주간 기준선 검증은 Python과 pytest를 사용한다. LightGBM, 솔버, Agent, API, 대시보드, Compose는 후속 단계다.
 
 ## 1. 원본 없이 회귀 테스트 실행
 
