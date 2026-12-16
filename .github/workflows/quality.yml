@@ -34,7 +34,7 @@ jobs:
           export PIPELINE_TEST_URL="${DATABASE_URL%/*}/stockpulse_pipeline"
           python -m pytest -q tests
           psql -X "$PIPELINE_TEST_URL" -f tests/quantile_history.sql
-          DATABASE_URL="$PIPELINE_TEST_URL" python -m src.forecasting.compare --start 2024-01-29T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00 --out .local/annual
+          DATABASE_URL="$PIPELINE_TEST_URL" python -m src.forecasting.compare --start 2024-01-29T06:10+09:00 --first 2024-11-01T06:10+09:00 --days 28 --cutoff 2024-12-31T06:10+09:00 --out .local/annual --track
       - run: python -m src.data_quality.check 2017-01-06
       - name: Missing close must fail
         run: |

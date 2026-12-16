@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .backtest import SQL
-from .quantiles import LEVELS, QuantileModel
+from .quantiles import FEATURES, LEVELS, PARAMS, ROUNDS, QuantileModel
 from .seasonal_naive import pinball_loss, predict, valid, wmape
 
 TRAIN = (Path(__file__).resolve().parents[2] / "sql/07_training.sql").read_text(encoding="utf-8")
@@ -85,6 +85,7 @@ def main():
         parser.add_argument("--" + name, type=datetime.fromisoformat, required=True)
     parser.add_argument("--days", type=int, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--track", action="store_true", help="Publish to local MLflow after export")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     metrics, audit = run(os.environ["DATABASE_URL"], args.start, args.first, args.days,
@@ -92,11 +93,23 @@ def main():
     with (args.out / "audit.jsonl").open("w", encoding="utf-8") as log:
         for row in audit:
             print(json.dumps(row, default=str), file=log)
-    report = json.dumps({**metrics, "parameters": vars(args)}, default=str, indent=2)
+    settings = {
+        "seasonal_naive": {"period_days": 7, "fallback": "same_dow_mean,mean_7,mean_28,hold"},
+        "lightgbm": {**PARAMS, "alpha": LEVELS, "num_boost_round": ROUNDS,
+                     "features": FEATURES, "fallback": "seasonal_naive"},
+    }
+    report = json.dumps({**metrics, "parameters": vars(args), "settings": settings},
+                        default=str, indent=2)
     (args.out / "metrics.json").write_text(report, encoding="utf-8")
     print(report)
     if metrics["status"] != "ok":
         raise SystemExit(2)
+    if args.track:
+        from .tracking import publish
+        result = publish(args.out)
+        print(json.dumps(result, indent=2))
+        if result["status"] != "verified":
+            raise SystemExit(3)
 
 
 if __name__ == "__main__":

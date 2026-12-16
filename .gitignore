@@ -4,3 +4,5 @@
 .env
 *.csv
 __pycache__/
+mlruns/
+mlflow.db*

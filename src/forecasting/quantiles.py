@@ -8,6 +8,10 @@ import numpy as np
 from .seasonal_naive import predict as weekly, valid
 
 LEVELS = (0.1, 0.5, 0.9)
+PARAMS = dict(objective="quantile", num_leaves=15, learning_rate=0.06,
+              min_data_in_leaf=8, num_threads=1, deterministic=True,
+              force_col_wise=True, seed=42, verbosity=-1)
+ROUNDS = 80
 FEATURES = (
     "site", "sku", "horizon", "target_dow", "target_month", "weekend",
     "promo_discount", "lag_1", "lag_7", "lag_28", "mean_7", "mean_28",
@@ -92,10 +96,7 @@ class QuantileModel:
             import lightgbm as lgb
             data = lgb.Dataset(np.asarray(x), label=y, feature_name=list(FEATURES),
                                categorical_feature=["site", "sku"], free_raw_data=False)
-            params = dict(objective="quantile", num_leaves=15, learning_rate=0.06,
-                          min_data_in_leaf=8, num_threads=1, deterministic=True,
-                          force_col_wise=True, seed=42, verbosity=-1)
-            models = [lgb.train(dict(params, alpha=q), data, num_boost_round=80)
+            models = [lgb.train(dict(PARAMS, alpha=q), data, num_boost_round=ROUNDS)
                       for q in LEVELS]
         except (ImportError, OSError, ValueError, RuntimeError, TypeError) as exc:
             return cls(reason=f"training_failed:{type(exc).__name__}", training_rows=len(y))

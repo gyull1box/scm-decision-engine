@@ -10,6 +10,7 @@ ERP 주문과 WMS 수불을 같은 영업일 기준으로 대사하고, 신뢰�
 | 03 학습용 Feature Mart | [학습·추론 SQL](sql/05_lightgbm.sql), [실행법과 테스트 결과](docs/feature-mart.md) | 28일 다중 시점 입력, 미래 정보 누출 방지, 원천 수량 보존 |
 | 04 주간 기준선 | [Seasonal Naive](src/forecasting/seasonal_naive.py), [백테스트 및 검증 결과](docs/seasonal-naive.md) | 결측 대체, 보류, WMAPE, Pinball Loss |
 | 05 분위수 예측 | [LightGBM](src/forecasting/quantiles.py), [기준선 비교와 재현 절차](docs/quantile-backtest.md) | P10·P50·P90, 기준선 대체, 동일 시점 평가 |
+| 06 실험 추적과 레지스트리 | [MLflow 연동](src/forecasting/tracking.py), [등록·재시도·조회 방법](docs/mlflow.md) | 실행별 지표, 버전 재로딩, 장애 복구 |
 
 데이터 마감과 피처 추출은 PostgreSQL에서 실행한다. 주간 기준선과 LightGBM 검증은 Python과 pytest를 사용한다. 솔버, Agent, API, 대시보드, Compose는 후속 단계다.
 
